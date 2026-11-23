@@ -48,13 +48,22 @@ class _ReelsPageState extends State<ReelsPage> {
         (p) => {
           'id': p['id']?.toString() ?? '',
           'videoUrl': p['video'],
+          'videoUrls': p['videoUrl'] is List
+              ? p['videoUrl']
+              : [p['video']].where((e) => (e ?? '').toString().isNotEmpty).toList(),
+          'imageUrl': p['imageUrl'] is List ? p['imageUrl'] : [p['image']].where((e) => (e ?? '').toString().isNotEmpty).toList(),
           'title': p['name']?.toString() ?? 'Property tour',
+          'description': p['description']?.toString() ?? '',
+          'propertyType': p['type']?.toString() ?? p['propertyType']?.toString() ?? '',
           'location': p['location']?.toString() ?? '',
           'subCounty': p['subCounty']?.toString() ?? '',
           'district': p['district']?.toString() ?? '',
           'brokerCode': p['brokerCode']?.toString() ?? '',
           'brokerName': p['brokerName']?.toString() ?? 'Broker',
           'brokerPhone': p['brokerPhone']?.toString() ?? '',
+          'price': p['price'],
+          'isAvailable': p['isAvailable'] ?? p['status']?.toString() != 'Booked',
+          'property': p,
         },
       )
       .toList();

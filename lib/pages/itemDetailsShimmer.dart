@@ -62,7 +62,7 @@ class PropertyDetailsShimmer extends StatelessWidget {
                   SizedBox(
                     height: 88,
                     child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       scrollDirection: Axis.horizontal,
                       itemCount: 4,
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
@@ -75,7 +75,7 @@ class PropertyDetailsShimmer extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: _shimmerBox(
                       height: 100,
                       width: double.infinity,
@@ -84,7 +84,7 @@ class PropertyDetailsShimmer extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: _shimmerBox(
                       height: 140,
                       width: double.infinity,
@@ -93,7 +93,7 @@ class PropertyDetailsShimmer extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: SizedBox(
                       height: 96,
                       child: ListView.separated(
@@ -110,7 +110,7 @@ class PropertyDetailsShimmer extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: _shimmerBox(
                       height: 200,
                       width: double.infinity,

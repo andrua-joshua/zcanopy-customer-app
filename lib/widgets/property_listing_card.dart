@@ -66,7 +66,7 @@ class PropertyListingCard extends StatelessWidget {
         margin: margin ?? const EdgeInsets.only(bottom: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         clipBehavior: Clip.antiAlias,
-        elevation: isDark ? 0 : 2,
+        elevation: 0,
         shadowColor: Colors.black.withValues(alpha: 0.08),
         child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

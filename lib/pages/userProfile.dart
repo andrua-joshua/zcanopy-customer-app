@@ -1,630 +1,214 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/editProfile.dart';
-import 'package:zcanopy/pages/bookings.dart';
-import 'package:zcanopy/pages/settings.dart';
-import 'package:zcanopy/pages/notifications.dart';
 import 'package:zcanopy/pages/help.dart';
-import 'package:zcanopy/utils/colors.dart';
-import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
+import 'package:zcanopy/pages/settings.dart';
 import 'package:zcanopy/services/auth_service.dart';
+import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
+import 'package:zcanopy/utils/currency.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
-
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  final database = Hive.box('myStore');
+  final _db = Hive.box('myStore');
+  final _api = GatewayApi();
+  List<Map<String, dynamic>> _saved = [];
+  bool _loading = false;
 
-  Future<void> _signOut() async {
-    await AuthService.instance.signOut();
+  static const _ivoryL = Color(0xFFF7F2E9); static const _ivoryD = Color(0xFF12100D);
+  static const _paperL = Color(0xFFFFFDF8); static const _paperD = Color(0xFF1C1915);
+  static const _inkL = Color(0xFF1E1B16); static const _inkD = Color(0xFFF3ECE0);
+  static const _mutedL = Color(0xFF6B6457); static const _mutedD = Color(0xFFA59C8C);
+  static const _lineL = Color(0xFFE5DCCB); static const _lineD = Color(0xFF2E2922);
+  static const _gold = Color(0xFFC9A24A); static const _goldDeepL = Color(0xFF85621D); static const _goldDeepD = Color(0xFFDCBB6E);
+  static const _champagneL = Color(0xFFEFE4CC); static const _champagneD = Color(0xFF2A241C);
+  static const _night = Color(0xFF1E1B16); static const _danger = Color(0xFFB45454);
+
+  @override
+  void initState() { super.initState(); _loadSaved(); }
+
+  Map<String, dynamic> _normalizeSaved(Map<String, dynamic> raw) {
+    final m = Map<String, dynamic>.from(raw);
+    final prop = raw['property'] is Map ? Map<String, dynamic>.from(raw['property'] as Map) : null;
+    final src = prop ?? m;
+    // favorite entity fields -> property-like fields
+    m['id'] = (src['id'] ?? src['propertyId'] ?? m['propertyId'] ?? m['id'] ?? '').toString();
+    m['name'] = (src['name'] ?? src['title'] ?? src['propertyTitle'] ?? m['propertyTitle'] ?? m['name'] ?? m['title'] ?? 'Property').toString();
+    m['title'] = m['name'];
+    m['location'] = (src['location'] ?? src['propertyLocation'] ?? src['subCounty'] ?? m['propertyLocation'] ?? m['location'] ?? '').toString();
+    m['subCounty'] = (src['subCounty'] ?? m['subCounty'] ?? '').toString();
+    m['district'] = (src['district'] ?? m['district'] ?? '').toString();
+    final img = src['imageUrl'] ?? src['image'] ?? src['photo'] ?? m['imageUrl'] ?? m['image'];
+    if (img is List) {
+      m['imageUrl'] = img;
+      m['image'] = img.isNotEmpty ? img.first.toString() : '';
+    } else {
+      final s = (img ?? '').toString();
+      m['image'] = s;
+      m['imageUrl'] = s.isNotEmpty ? [s] : [];
+    }
+    m['price'] = src['price'] ?? m['price'];
+    m['brokerCode'] = (src['brokerCode'] ?? m['brokerCode'] ?? '').toString();
+    m['brokerName'] = (src['brokerName'] ?? m['brokerName'] ?? '').toString();
+    return m;
+  }
+
+  Future<void> _loadSaved() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      if (AuthService.instance.isSignedIn) {
+        final data = await _api.getFavorites(page: 1, limit: 20);
+        final raw = data['favourites'] ?? data['favorites'] ?? data['properties'];
+        final list = raw is List
+            ? raw.whereType<Map>().map((e) => _normalizeSaved(Map<String, dynamic>.from(e))).toList()
+            : <Map<String, dynamic>>[];
+        if (mounted) setState(() => _saved = list);
+      } else {
+        final ids = (_db.get('savedProperties', defaultValue: <String>[]) as List).map((e) => e.toString()).toSet();
+        final cached = (_db.get('cachedProperties', defaultValue: <dynamic>[]) as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e));
+        final list = cached
+            .where((p) => ids.contains((p['id'] ?? p['propertyId'] ?? '').toString()))
+            .map(_normalizeSaved)
+            .toList();
+        if (mounted) setState(() => _saved = list);
+      }
+    } catch (_) {} finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _signOut() async { await AuthService.instance.signOut(); if (mounted) setState(() {}); }
+
+  Future<void> _edit() async {
+    if (!await ensureSignedIn(context)) return;
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePageEdit()));
     if (mounted) setState(() {});
   }
 
-  Future<void> _openEditProfile() async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ProfilePageEdit()),
-    );
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _openNotifications() async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => NotificationsPage()),
-    );
-  }
-
-  void showLogoutWarning(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.logout_rounded, color: Colors.red),
-            SizedBox(width: 8),
-            Text("Log Out"),
-          ],
-        ),
-        content: const Text(
-          "You'll need to sign in again to access your account. Are you sure you want to continue?",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _signOut();
-            },
-            child: const Text("Log Out", style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Map<String, dynamic>> _getSavedProperties() {
-    final saved = database.get('savedProperties', defaultValue: <String>[]) as List<dynamic>;
-    final savedIds = Set<String>.from(saved);
-    final allProps = database.get('cachedProperties', defaultValue: <Map<String, dynamic>>[]) as List<dynamic>;
-    return allProps.where((p) => savedIds.contains(p['id'])).cast<Map<String, dynamic>>().toList();
+  void _logoutDialog(bool dark) {
+    final paper = dark ? _paperD : _paperL; final ink = dark ? _inkD : _inkL; final muted = dark ? _mutedD : _mutedL; final line = dark ? _lineD : _lineL;
+    showDialog(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: paper, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: line)),
+      title: Text('Log out', style: GoogleFonts.playfairDisplay(color: ink, fontWeight: FontWeight.w600)),
+      content: Text('You\'ll need to sign in again to access your account.', style: TextStyle(color: muted)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: TextStyle(color: muted))),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: _danger, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), onPressed: () { Navigator.pop(ctx); _signOut(); }, child: const Text('Log out')),
+      ],
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? _ivoryD : _ivoryL; final paper = dark ? _paperD : _paperL; final ink = dark ? _inkD : _inkL;
+    final muted = dark ? _mutedD : _mutedL; final line = dark ? _lineD : _lineL; final goldDeep = dark ? _goldDeepD : _goldDeepL;
+    final champagne = dark ? _champagneD : _champagneL;
     final signedIn = AuthService.instance.isSignedIn;
-    final username =
-        signedIn ? AuthService.instance.displayName : 'Guest User';
-    final email = signedIn
-        ? (AuthService.instance.email ?? '')
-        : 'Sign in to sync favourites, bookings and payments';
-    final photoUrl = database.get('photoURL') as String?;
-    final savedProps = _getSavedProperties();
+    final name = signedIn ? AuthService.instance.displayName : 'Guest';
+    final email = signedIn ? (AuthService.instance.email ?? '') : '';
+    final photo = _db.get('photoURL') as String?;
+    final initials = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).take(2).map((e) => e[0].toUpperCase()).join();
 
     return Scaffold(
-      backgroundColor: isDark ? Theme.of(context).scaffoldBackgroundColor : const Color(0xFFF5F5F5),
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            // Profile Header
-            SliverToBoxAdapter(
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.primaryBrown, width: 3),
-                            image: photoUrl != null && photoUrl.isNotEmpty
-                                ? DecorationImage(
-                                    image: NetworkImage(photoUrl),
-                                    fit: BoxFit.cover,
-                                  )
-                                : null,
-                            color: Colors.grey.shade200,
-                          ),
-                          child: (photoUrl == null || photoUrl.isEmpty)
-                              ? const Icon(Icons.person, size: 36, color: Colors.grey)
-                              : null,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                username,
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark ? Colors.white : Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                email,
-                                style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryBrown.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  signedIn ? 'CUSTOMER' : 'GUEST',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryBrown,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (signedIn)
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: _openEditProfile,
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-            // Saved Properties Section
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          "Saved Properties",
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {},
-                          child: const Text("View all"),
-                        ),
-                      ],
-                    ),
-                    if (savedProps.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(32),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryBrown.withOpacity(0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.bookmark_border,
-                                size: 32,
-                                color: AppColors.primaryBrown,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              "No saved properties yet",
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white : Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              "Tap the bookmark icon on any property to save it here",
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.grey.shade600,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      SizedBox(
-                        height: 200,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: savedProps.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final prop = savedProps[index];
-                            return _buildSavedPropertyCard(prop);
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-
-            // Quick Actions
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "Quick Actions",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildQuickAction(
-                            Icons.calendar_today_outlined,
-                            "Bookings",
-                            AppColors.primaryBrown,
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => BookingsPage()),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _buildQuickAction(
-                            Icons.settings_outlined,
-                            "Settings",
-                            const Color(0xFF4CAF50),
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const SettingsPage()),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-
-            // App Menu
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  "App",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildMenuItem(
-                        Icons.person_outline,
-                        "Edit Profile",
-                        onTap: _openEditProfile,
-                      ),
-                      _buildDivider(),
-                      _buildMenuItem(
-                        Icons.notifications_none,
-                        "Notifications",
-                        onTap: _openNotifications,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Support
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  "Support",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildMenuItem(
-                        Icons.help_outline,
-                        "Help Center",
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => HelpCenterPage()),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-            // Sign in / Logout
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              sliver: SliverToBoxAdapter(
-                child: GestureDetector(
-                  onTap: signedIn
-                      ? () => showLogoutWarning(context)
-                      : () async {
-                          if (await ensureSignedIn(context) && mounted) {
-                            setState(() {});
-                          }
-                        },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: signedIn
-                          ? Colors.red.withOpacity(0.08)
-                          : AppColors.primaryBrown.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          signedIn
-                              ? Icons.logout_rounded
-                              : Icons.login_rounded,
-                          color: signedIn
-                              ? Colors.red
-                              : AppColors.primaryBrown,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          signedIn ? "Log Out" : "Sign In",
-                          style: TextStyle(
-                            color: signedIn
-                                ? Colors.red
-                                : AppColors.primaryBrown,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 40)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickAction(IconData icon, String label, Color color, VoidCallback onTap) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: color, size: 24),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSavedPropertyCard(Map<String, dynamic> property) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PropertyDetailsPage(property: property),
-          ),
-        );
-      },
-      child: Container(
-        width: 160,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-              child: Stack(
-                children: [
-                  Image.network(
-                    property['image'] ?? '',
-                    height: 90,
-                    width: 160,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      height: 90,
-                      color: Colors.grey.shade200,
-                      child: const Center(child: Icon(Icons.home, size: 30, color: Colors.grey)),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.6),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        property['status'] ?? 'Available',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    property['name'] ?? '',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    formatUgx(property['price']),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryBrown,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMenuItem(IconData icon, String title, {VoidCallback? onTap}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Icon(icon, size: 22, color: Colors.grey.shade700),
+      backgroundColor: bg,
+      body: SafeArea(child: CustomScrollView(slivers: [
+        SliverPadding(padding: const EdgeInsets.fromLTRB(20, 56, 20, 40), sliver: SliverList(delegate: SliverChildListDelegate([
+          if (!signedIn) ...[
+            Text('Browsing as a guest', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 8),
+            Text('Sign in to save homes and book tours.', style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w500, height: 1.12, color: ink)),
+            const SizedBox(height: 12),
+            Text('Keep a shortlist across devices, unlock exact locations after booking, and message brokers directly.', style: TextStyle(color: muted, fontSize: 15, height: 1.5)),
+            const SizedBox(height: 24),
+            Row(children: [
+              Expanded(child: SizedBox(height: 48, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: bg, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadSaved(); } }, child: const Text('Sign in')))),
+              const SizedBox(width: 8),
+              Expanded(child: SizedBox(height: 48, child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: ink, side: BorderSide(color: line), backgroundColor: paper, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadSaved(); } }, child: const Text('Create account')))),
+            ]),
+          ] else ...[
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Container(width: 64, height: 64, decoration: BoxDecoration(color: _night, shape: BoxShape.circle, image: (photo != null && photo.isNotEmpty) ? DecorationImage(image: NetworkImage(photo), fit: BoxFit.cover) : null),
+                child: (photo == null || photo.isEmpty) ? Center(child: Text(initials.isEmpty ? 'U' : initials, style: GoogleFonts.playfairDisplay(color: _gold, fontSize: 20, fontWeight: FontWeight.w600))) : null),
               const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right, color: Colors.grey.shade400, size: 20),
-            ],
-          ),
-        ),
-      ),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w500, color: ink)),
+                Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 13)),
+                const SizedBox(height: 6),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(999)), child: Text('Customer', style: TextStyle(color: goldDeep, fontSize: 11, fontWeight: FontWeight.w500))),
+              ])),
+              InkWell(onTap: _edit, borderRadius: BorderRadius.circular(999), child: Container(width: 40, height: 40, decoration: BoxDecoration(color: paper, shape: BoxShape.circle, border: Border.all(color: line)), child: Icon(Icons.edit_outlined, size: 16, color: ink))),
+            ]),
+            const SizedBox(height: 40),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Row(children: [Text('Saved homes', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)), if (_saved.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 8), child: Text('${_saved.length}', style: TextStyle(color: muted, fontSize: 14)))]),
+              if (_saved.isNotEmpty) GestureDetector(onTap: _loadSaved, child: Text('Refresh', style: TextStyle(color: goldDeep, fontSize: 13, fontWeight: FontWeight.w500))),
+            ]),
+            const SizedBox(height: 16),
+            if (_loading)
+              const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: _gold)))
+            else if (_saved.isEmpty)
+              Container(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32), decoration: BoxDecoration(border: Border.all(color: line, style: BorderStyle.solid), borderRadius: BorderRadius.circular(16)),
+                child: Column(children: [
+                  Icon(Icons.favorite_border, color: goldDeep, size: 20),
+                  const SizedBox(height: 8),
+                  Text('No saved homes yet', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text('Tap the heart on any listing to keep it here.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13)),
+                ]))
+            else
+              GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: _saved.length > 4 ? 4 : _saved.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 0.72, crossAxisSpacing: 16, mainAxisSpacing: 16),
+                itemBuilder: (_, i) {
+                  final p = _saved[i];
+                  final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? p['photo'] ?? '').toString();
+                  final title = (p['name'] ?? p['title'] ?? 'Property').toString();
+                  final area = (p['location'] ?? p['subCounty'] ?? '').toString();
+                  return GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: p))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: Stack(children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(img, width: double.infinity, height: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: champagne))),
+                      Positioned(top: 8, right: 8, child: Container(width: 28, height: 28, decoration: BoxDecoration(color: paper.withValues(alpha: 0.9), shape: BoxShape.circle), child: const Icon(Icons.favorite, size: 14, color: _danger))),
+                    ])),
+                    const SizedBox(height: 8),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
+                    const SizedBox(height: 2),
+                    Row(children: [Icon(Icons.location_on_outlined, size: 12, color: muted), const SizedBox(width: 2), Expanded(child: Text(area, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)))]),
+                    Text(formatUgx(p['price']), style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
+                  ]));
+                }),
+          ],
+          const SizedBox(height: 40),
+          Text(signedIn ? 'Account' : 'App', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
+          const SizedBox(height: 12),
+          Container(decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Column(children: [
+            if (signedIn) _menuRow(Icons.settings_outlined, 'Settings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())), showBorder: true),
+            _menuRow(Icons.help_outline_rounded, 'Help centre', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => HelpCenterPage())), showBorder: false),
+          ])),
+          if (signedIn) ...[
+            const SizedBox(height: 24),
+            TextButton.icon(onPressed: () => _logoutDialog(dark), icon: const Icon(Icons.logout_rounded, size: 16, color: _danger), label: const Text('Log out', style: TextStyle(color: _danger, fontWeight: FontWeight.w500)), style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44))),
+          ],
+          const SizedBox(height: 24),
+          Center(child: Text('Zcanopy v2.4.0', style: TextStyle(color: muted, fontSize: 11))),
+        ]))),
+      ])),
     );
   }
 
-  Widget _buildDivider() {
-    return Divider(height: 1, thickness: 1, color: Colors.grey.shade200);
+  Widget _menuRow(IconData icon, String label, Color muted, Color ink, Color line, VoidCallback onTap, {required bool showBorder}) {
+    return InkWell(onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), decoration: BoxDecoration(border: showBorder ? Border(bottom: BorderSide(color: line)) : null), child: Row(children: [
+      Icon(icon, size: 18, color: muted), const SizedBox(width: 12), Expanded(child: Text(label, style: TextStyle(color: ink, fontSize: 15))), Icon(Icons.chevron_right, size: 16, color: muted),
+    ])));
   }
 }

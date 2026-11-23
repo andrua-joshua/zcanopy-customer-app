@@ -278,7 +278,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               color: const Color.fromARGB(255, 169, 97, 14),
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

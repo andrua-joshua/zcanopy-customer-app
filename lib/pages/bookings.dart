@@ -337,7 +337,7 @@ class _BookingsPageState extends State<BookingsPage> {
   /// code they received after a successful payment plus their phone number.
   Widget _buildRetrievalCard() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
       color: context.isDarkMode
           ? const Color(0xFF2A2A2A)
           : Colors.white,
@@ -430,7 +430,7 @@ class _BookingsPageState extends State<BookingsPage> {
           },
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

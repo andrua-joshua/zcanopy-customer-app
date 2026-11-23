@@ -1187,7 +1187,7 @@ class _PropertiesPageState extends State<PropertiesPage> {
     final maxVideo = _formatVideoSize(_tierLimits['maxVideoSizeMB']);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),

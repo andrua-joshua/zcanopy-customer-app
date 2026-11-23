@@ -99,7 +99,7 @@ class _ProfilePageEditState extends State<ProfilePageEdit> {
       body: ThemedPageBackground(
         lightOverlay: true,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
           child: Column(
             children: [
               const SizedBox(height: 8),

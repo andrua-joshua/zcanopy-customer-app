@@ -42,7 +42,7 @@ class NotificationService {
       channelDescription: 'channel_description',
       importance: Importance.max,
       priority: Priority.high,
-      icon: 'taskBar',
+      icon: 'taskbar',
     );
 
     const NotificationDetails details =

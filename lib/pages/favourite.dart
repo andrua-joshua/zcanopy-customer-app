@@ -238,7 +238,7 @@ class _FavouritePageState extends State<FavouritePage> {
                   ? _buildEmptyState()
                   : ListView.builder(
                       controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                       itemCount: displayedFavourites.length + (isLoadingMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index < displayedFavourites.length) {
@@ -275,7 +275,7 @@ class _FavouritePageState extends State<FavouritePage> {
         ],
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.all(16),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: Image.network(

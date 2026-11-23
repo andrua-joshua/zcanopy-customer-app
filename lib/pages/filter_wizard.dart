@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 class FilterWizard extends StatefulWidget {
   final Function(Map<String, dynamic>) onComplete;
-  const FilterWizard({super.key, required this.onComplete});
+  final Map<String, dynamic>? initialFilters;
+  const FilterWizard({super.key, required this.onComplete, this.initialFilters});
 
   @override
   State<FilterWizard> createState() => _FilterWizardState();
@@ -17,6 +18,17 @@ class _FilterWizardState extends State<FilterWizard>
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialFilters ?? const <String, dynamic>{};
+    _selectedType = (initial['type'] ?? _selectedType).toString();
+    _minPrice = (initial['minPrice'] ?? _minPrice).toString();
+    _maxPrice = (initial['maxPrice'] ?? _maxPrice).toString();
+    _selectedLocation = (initial['location'] ?? _selectedLocation).toString();
+    if (!_propertyTypes.contains(_selectedType) && _selectedType != 'All') {
+      _selectedType = 'All';
+    }
+    if (!_locations.contains(_selectedLocation)) {
+      _selectedLocation = 'All';
+    }
     _pageController = PageController();
     _progressController = AnimationController(
       vsync: this,
@@ -566,7 +578,7 @@ class _FilterWizardState extends State<FilterWizard>
 
   Widget _buildSummaryCard(String label, String value, IconData icon) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.grey.shade100,
         borderRadius: BorderRadius.circular(12),

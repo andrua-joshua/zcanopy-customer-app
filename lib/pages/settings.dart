@@ -255,7 +255,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _buildSectionHeader(IconData icon, String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
       child: Row(
         children: [
           Icon(icon, size: 20, color: context.appPrimary),
@@ -284,7 +284,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _buildSwitchItem(String title, bool value, Function(bool) onChanged) {
     return SwitchListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       title: Text(title, style: const TextStyle(fontSize: 15)),
       value: value,
       onChanged: onChanged,

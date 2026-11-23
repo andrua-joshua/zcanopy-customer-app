@@ -42,7 +42,7 @@ void _showNotification(RemoteMessage message) async {
         'ZCanopy Alerts',
         importance: Importance.max,
         priority: Priority.high,
-        icon: 'taskBar',
+        icon: 'taskbar',
       );
   const NotificationDetails platformChannelSpecifics = NotificationDetails(
     android: androidPlatformChannelSpecifics,
@@ -76,7 +76,7 @@ Future<void> _initializeServices() async {
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   const AndroidInitializationSettings initializationSettingsAndroid =
-      AndroidInitializationSettings('taskBar');
+      AndroidInitializationSettings('taskbar');
   const InitializationSettings initializationSettings = InitializationSettings(
     android: initializationSettingsAndroid,
   );

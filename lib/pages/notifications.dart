@@ -390,7 +390,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           child: InkWell(
             onTap: () => _onNotificationTap(notification),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

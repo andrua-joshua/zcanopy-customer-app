@@ -14,18 +14,21 @@ extension AppThemeContext on BuildContext {
 
   Color get appScaffoldColor => Theme.of(this).scaffoldBackgroundColor;
 
-  /// The app's signature brown, consistent across both themes.
-  Color get appPrimaryBrown => const Color(0xFFA9710E);
+  Color get appPrimaryBrown => const Color(0xFFC9A24A);
 
-  /// Subtle divider color appropriate for the current brightness.
-  Color get appDividerColor =>
-      isDarkMode ? Colors.grey.shade800 : Colors.grey.shade200;
+  Color get appGold => isDarkMode ? const Color(0xFFC9A24A) : const Color(0xFFC9A24A);
+  Color get appGoldDeep => isDarkMode ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
+  Color get appInk => isDarkMode ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+  Color get appMuted => isDarkMode ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+  Color get appPaper => isDarkMode ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
+  Color get appIvory => isDarkMode ? const Color(0xFF12100D) : const Color(0xFFF7F2E9);
+  Color get appLine => isDarkMode ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+  Color get appNight => isDarkMode ? const Color(0xFF2A241C) : const Color(0xFF1E1B16);
+  Color get appSage => isDarkMode ? const Color(0xFF8FC29D) : const Color(0xFF3F6B4F);
+  Color get appSageSoft => isDarkMode ? const Color(0xFF1D2A21) : const Color(0xFFE3ECE4);
+  Color get appChampagne => isDarkMode ? const Color(0xFF33291D) : const Color(0xFFEFE4CC);
 
-  /// A muted text color for secondary labels.
-  Color get appMutedTextColor =>
-      isDarkMode ? Colors.grey.shade400 : Colors.grey.shade700;
-
-  /// Convenience for the text field fill color used across forms.
-  Color get appInputFillColor =>
-      isDarkMode ? const Color(0xFF2A2A2A) : const Color(0x59B7B7B7);
+  Color get appDividerColor => appLine;
+  Color get appMutedTextColor => appMuted;
+  Color get appInputFillColor => appPaper;
 }

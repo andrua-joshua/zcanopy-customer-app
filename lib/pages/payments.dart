@@ -305,7 +305,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
               const SizedBox(height: 16),
               // Current Payment Summary
              /* Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFFf6d365), Color(0xFFfda085)],
@@ -598,7 +598,7 @@ class _PaymentsPageState extends State<PaymentsPage> {
   /// the unique code from their payment invoice and their phone number.
   Widget _buildRetrievalCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
         color: context.isDarkMode ? const Color(0xFF2A2A2A) : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -749,7 +749,7 @@ Widget _buildNotificationItem(
       ],
     ),
     child: ListTile(
-      contentPadding: EdgeInsets.all(16),
+      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       leading: _buildNotificationIcon(notification['type']),
       title: Text(
         notification['amount'],

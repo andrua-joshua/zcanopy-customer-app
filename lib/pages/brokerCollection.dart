@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:zcanopy/services/gateway_api.dart';
@@ -8,7 +9,7 @@ import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
 import 'package:zcanopy/widgets/video_tour_player.dart';
 
-const _primary = Color(0xFFA9710E);
+const _primary = Color(0xFFC9A24A);
 
 class BrokerCollectionPage extends StatefulWidget {
   final String brokerCode;
@@ -128,13 +129,20 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
         (p) => {
           'id': p['id']?.toString() ?? '',
           'videoUrl': p['video'],
+          'videoUrls': p['videoUrl'] is List ? p['videoUrl'] : [p['video']],
+          'imageUrl': p['imageUrl'] is List ? p['imageUrl'] : [p['image']].where((e) => (e ?? '').toString().isNotEmpty).toList(),
           'title': p['name']?.toString() ?? 'Property tour',
+          'description': p['description']?.toString() ?? '',
+          'propertyType': p['type']?.toString() ?? p['propertyType']?.toString() ?? '',
           'location': p['location']?.toString() ?? '',
           'subCounty': p['subCounty']?.toString() ?? '',
           'district': p['district']?.toString() ?? '',
           'brokerCode': widget.brokerCode,
           'brokerName': widget.brokerName,
           'brokerPhone': widget.brokerPhone,
+          'price': p['price'],
+          'isAvailable': p['isAvailable'] ?? p['status']?.toString() != 'Booked',
+          'property': p,
         },
       )
       .toList();
@@ -183,13 +191,13 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   Widget build(BuildContext context) {
     final hasTours = _videoTours.isNotEmpty;
     return Scaffold(
-      backgroundColor: context.appScaffoldColor,
+      backgroundColor: Theme.of(context).brightness==Brightness.dark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
       floatingActionButton: hasTours
           ? FloatingActionButton.extended(
               onPressed: _openVideoTours,
               heroTag: 'broker_video_tours',
-              backgroundColor: _primary,
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFF12100D),
+              foregroundColor: const Color(0xFFF7F2E9),
               elevation: 6,
               icon: const Icon(Icons.play_circle_fill, size: 22),
               label: const Text(
@@ -209,8 +217,8 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
             SliverAppBar(
               pinned: true,
               expandedHeight: 190,
-              backgroundColor: _primary,
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFF12100D),
+              foregroundColor: const Color(0xFFF7F2E9),
               elevation: 0,
               flexibleSpace: FlexibleSpaceBar(
                 collapseMode: CollapseMode.parallax,
@@ -219,7 +227,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF6B4A1F), _primary, Color(0xFF8A5A1E)],
+                      colors: [Color(0xFF2A241C), Color(0xFF1E1B16), Color(0xFF33291D)],
                     ),
                   ),
                 ),
@@ -272,8 +280,8 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
                             const SizedBox(height: 12),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: _primary,
-                                foregroundColor: Colors.white,
+                                backgroundColor: const Color(0xFF12100D),
+                                foregroundColor: const Color(0xFFF7F2E9),
                               ),
                               onPressed: () {
                                 setState(() => _loading = true);
@@ -291,7 +299,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate((context, index) {
                     final property = _properties[index];
@@ -334,8 +342,8 @@ class _BrokerHeader extends StatelessWidget {
     final isDark = context.isDarkMode;
     final muted = context.appMutedTextColor;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+      margin: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
       decoration: BoxDecoration(
         color: context.appCardColor,
         borderRadius: BorderRadius.circular(20),

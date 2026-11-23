@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,7 +15,7 @@ import 'package:zcanopy/widgets/payment_sheet.dart';
 import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/video_tour_player.dart';
 
-const _primary = Color(0xFFA9710E);
+const _primary = Color(0xFFC9A24A);
 
 enum _MediaType { image, video }
 
@@ -562,7 +563,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final v = _variant;
 
     return Scaffold(
-      backgroundColor: context.appScaffoldColor,
+      backgroundColor: Theme.of(context).brightness==Brightness.dark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
       body: CustomScrollView(
         slivers: [
           _HeroSliver(
@@ -619,7 +620,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               currentType: model.type,
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
         ],
       ),
       bottomNavigationBar: _BookingBar(
@@ -655,78 +656,36 @@ class _HeroSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = media.length;
-    return SliverAppBar(
-      pinned: true,
-      expandedHeight: 300,
-      backgroundColor: context.appCardColor,
-      leading: _RoundBackButton(),
-      actions: [
-        _RoundIconButton(
-          icon: Icons.ios_share_outlined,
-          onTap: onShare,
-        ),
-        const SizedBox(width: 8),
-      ],
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.parallax,
-        background: GestureDetector(
-          onTap: () => onOpenAt(activePage),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              PageView.builder(
-                controller: controller,
-                itemCount: count,
-                onPageChanged: onPageChanged,
-                itemBuilder: (context, i) {
-                  final m = media[i];
-                  return m.type == _MediaType.image
-                      ? _HeroImageSlide(url: m.url)
-                      : _VideoCoverSlide(url: m.url);
-                },
-              ),
-              const _HeroGradientOverlay(),
-              Positioned(
-                bottom: 12,
-                right: 12,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '$activePage/$count',
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+   
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: AspectRatio(
+                aspectRatio: 4 / 3.4,
+                child: GestureDetector(
+                  onTap: () => onOpenAt(activePage),
+                  child: PageView.builder(
+                    controller: controller,
+                    itemCount: count,
+                    onPageChanged: onPageChanged,
+                    itemBuilder: (context, i) {
+                      final m = media[i];
+                      return m.type == _MediaType.image ? _HeroImageSlide(url: m.url) : _VideoCoverSlide(url: m.url);
+                    },
                   ),
                 ),
               ),
-              if (count > 1)
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: IgnorePointer(
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < count && i < 6; i++)
-                          Container(
-                            width: 20,
-                            height: 3,
-                            margin: const EdgeInsets.only(right: 4),
-                            decoration: BoxDecoration(
-                              color: i == activePage
-                                  ? _primary
-                                  : Colors.white.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            ),
+            Positioned(top: 12, left: 12, child: _RoundIconButton(icon: Icons.arrow_back, onTap: () => Navigator.maybePop(context))),
+            Positioned(top: 12, right: 12, child: Row(children: [
+              _RoundIconButton(icon: Icons.ios_share_outlined, onTap: onShare),
+            ])),
+            Positioned(bottom: 16, right: 16, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xB31E1B16), borderRadius: BorderRadius.circular(999)), child: Text('${activePage + 1} / $count', style: const TextStyle(color: Color(0xFFFFFDF8), fontSize: 11, fontWeight: FontWeight.w500)))),
+          ],
         ),
       ),
     );
@@ -898,81 +857,34 @@ class _TitleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final card = context.appCardColor;
-    final muted = context.appMutedTextColor;
+    final ink = isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final goldDeep = isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
+    final sage = isDark ? const Color(0xFF89B095) : const Color(0xFF5E7A66);
+    final sageSoft = isDark ? const Color(0xFF1C2A23) : const Color(0xFFEAF1EC);
+    final champagne = isDark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
+    final available = model.status.toLowerCase() != 'booked';
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: card,
-        borderRadius: BorderRadius.circular(18),
-        border: isDark ? Border.all(color: Colors.white12) : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  model.title,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: onShare,
-                icon: Icon(Icons.ios_share, color: muted),
-              ),
-              IconButton(
-                onPressed: onFavorite,
-                icon: Icon(
-                  isFavorited ? Icons.favorite : Icons.favorite_border,
-                  color: isFavorited ? Colors.redAccent : muted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              if (model.listingType.isNotEmpty) ...[
-                _ListingTypeBadge(label: model.listingType),
-                const SizedBox(width: 8),
-              ],
-              _StatusBadge(status: model.status),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  model.location.isEmpty ? 'Location on request' : model.location,
-                  style: TextStyle(color: muted, fontSize: 13),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            price,
-            style: const TextStyle(
-              color: _primary,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (model.rating != null) ...[
-            const SizedBox(height: 10),
-            _RatingRow(
-              rating: model.rating!.toDouble(),
-              count: model.ratingCount,
-              textColor: muted,
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: available ? sageSoft : champagne, borderRadius: BorderRadius.circular(999)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 6, height: 6, decoration: BoxDecoration(color: available ? sage : goldDeep, shape: BoxShape.circle)), const SizedBox(width: 6), Text(available ? 'Available' : 'Booked', style: TextStyle(color: available ? sage : goldDeep, fontSize: 11, fontWeight: FontWeight.w500))])),
+          const SizedBox(width: 8),
+          Icon(Icons.location_on_outlined, size: 14, color: muted),
+          const SizedBox(width: 2),
+          Expanded(child: Text(model.location.isEmpty ? 'Location on request' : '${model.location}, Kampala', style: TextStyle(color: muted, fontSize: 13), overflow: TextOverflow.ellipsis)),
+          IconButton(onPressed: onFavorite, icon: Icon(isFavorited ? Icons.favorite : Icons.favorite_border, color: isFavorited ? const Color(0xFFB45454) : muted)),
+        ]),
+        Text(model.title, style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w500, height: 1.15, color: ink)),
+        const SizedBox(height: 8),
+        RichText(text: TextSpan(style: GoogleFonts.playfairDisplay(color: ink, fontSize: 26, fontWeight: FontWeight.w600), children: [
+          TextSpan(text: price),
+          TextSpan(text: ' per month', style: GoogleFonts.manrope(color: muted, fontSize: 14, fontWeight: FontWeight.w400)),
+        ])),
+        if (model.rating != null) ...[const SizedBox(height: 10), _RatingRow(rating: model.rating!.toDouble(), count: model.ratingCount, textColor: muted)],
+
           if (onVariantSelected != null) ...[
             const SizedBox(height: 14),
             SingleChildScrollView(
@@ -1168,37 +1080,24 @@ class _FeatureStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.appMutedTextColor;
+    final dark = context.isDarkMode;
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final line = dark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+    final goldDeep = dark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final f in features) ...[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: context.appCardColor,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(f.icon, color: _primary, size: 16),
-                    const SizedBox(width: 6),
-                    Text(
-                      f.label,
-                      style: TextStyle(color: muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ],
-        ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: line), bottom: BorderSide(color: line))),
+        child: Row(children: [for (var i = 0; i < features.length; i++) ...[
+          Expanded(child: Column(children: [
+            Icon(features[i].icon, color: goldDeep, size: 18),
+            const SizedBox(height: 4),
+            Text(features[i].label, style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600)),
+          ])),
+          if (i != features.length - 1) Container(width: 1, height: 34, color: line),
+        ]]),
       ),
     );
   }
@@ -1223,7 +1122,7 @@ class _MediaStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (media.length <= 1) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1256,7 +1155,7 @@ class _MediaStrip extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: media.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (context, i) {
                 final m = media[i];
                 final isActive = i == active;
@@ -1266,14 +1165,14 @@ class _MediaStrip extends StatelessWidget {
                     duration: const Duration(milliseconds: 200),
                     width: 112,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: isActive ? _primary : Colors.transparent,
-                        width: 2.5,
+                        width: 2,
                       ),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                       child: m.type == _MediaType.image
                           ? _ThumbImage(url: m.url)
                           : const _MediaPlaceholder(
@@ -1342,32 +1241,16 @@ class _DescriptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = context.isDarkMode;
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      child: _Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'About this property',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: context.appOnSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              description,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: context.appMutedTextColor,
-              ),
-            ),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('About this home', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
+        const SizedBox(height: 8),
+        Text(description, style: TextStyle(fontSize: 15, height: 1.6, color: muted)),
+      ]),
     );
   }
 }
@@ -1381,11 +1264,13 @@ class _Card extends StatelessWidget {
     final isDark = context.isDarkMode;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: context.appCardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: isDark ? Border.all(color: Colors.white12) : null,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? Colors.white12 : Colors.grey.withValues(alpha: 0.15),
+        ),
       ),
       child: child,
     );
@@ -1409,96 +1294,33 @@ class _LocationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.appMutedTextColor;
+    final dark = context.isDarkMode;
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final paper = dark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
+    final line = dark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+    final champagne = dark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
+    final goldDeep = dark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
     final locked = !revealContact || model.mapLocation == null;
-    final subtitle =
-        'The exact location is revealed after you book.'; // can't be const, used conditionally
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      child: _Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Location',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: context.appOnSurface,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(Icons.place_outlined, color: _primary, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    model.location.isEmpty ? 'Location on request' : model.location,
-                    style: TextStyle(color: muted, fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (locked)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: context.appMutedTextColor.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.lock_outline, color: muted, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        subtitle,
-                        style: TextStyle(color: muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              Container(
-                height: 160,
-                width: double.infinity,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: GoogleMap(
-                  initialCameraPosition: CameraPosition(
-                    target: model.mapLocation!,
-                    zoom: 14,
-                  ),
-                  markers: {marker(model.mapLocation!)},
-                  myLocationEnabled: false,
-                ),
-              ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onOpenMaps,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _primary,
-                  side: const BorderSide(color: _primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.navigation_outlined, size: 18),
-                label: const Text('Open in Google Maps'),
-              ),
-            ),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Location', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
+        const SizedBox(height: 12),
+        Container(decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Column(children: [
+          Padding(padding: const EdgeInsets.all(16), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 36, height: 36, decoration: BoxDecoration(color: champagne, shape: BoxShape.circle), child: Icon(Icons.location_on_outlined, size: 16, color: goldDeep)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(model.location.isEmpty ? 'Location on request' : '${model.location}, Nakawa Division', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Row(children: [Icon(Icons.lock_outline, size: 12, color: muted), const SizedBox(width: 4), Expanded(child: Text('Exact address shared once your tour is booked', style: TextStyle(color: muted, fontSize: 13)))]),
+            ])),
+          ])),
+          if (!locked) SizedBox(height: 160, child: GoogleMap(initialCameraPosition: CameraPosition(target: model.mapLocation!, zoom: 14), markers: {marker(model.mapLocation!)}, myLocationEnabled: false)),
+          InkWell(onTap: onOpenMaps, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(border: Border(top: BorderSide(color: line))), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.navigation_outlined, size: 16, color: ink), const SizedBox(width: 8), Text('Open in Google Maps', style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w500))]))),
+        ])),
+      ]),
     );
   }
 
@@ -1546,7 +1368,7 @@ class _BrokerCard extends StatelessWidget {
     final isDark = context.isDarkMode;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       child: _Card(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1721,58 +1543,24 @@ class _ReviewsCardState extends State<_ReviewsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.appMutedTextColor;
+    final dark = context.isDarkMode;
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final line = dark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+    final goldDeep = dark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
     final shown = _comments.take(5).toList();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      child: _Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Reviews & Comments',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: context.appOnSurface,
-                    ),
-                  ),
-                ),
-                if (_comments.length > 5)
-                  TextButton.icon(
-                    onPressed: _openAll,
-                    style: TextButton.styleFrom(foregroundColor: _primary),
-                    icon: const Icon(Icons.chevron_right, size: 16),
-                    label: const Text('View all'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (!_loaded)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: _primary),
-                  ),
-                ),
-              )
-            else if (shown.isEmpty)
-              Text(
-                'No comments yet. Be the first to review this property.',
-                style: TextStyle(color: muted, fontSize: 12),
-              )
-            else
-              for (final c in shown) _CommentTile(comment: c),
-          ],
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      child: Container(padding: const EdgeInsets.only(top: 24), decoration: BoxDecoration(border: Border(top: BorderSide(color: line))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('Reviews', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink))),
+          if (_comments.length > 5) GestureDetector(onTap: _openAll, child: Text('View all', style: TextStyle(color: goldDeep, fontSize: 13, fontWeight: FontWeight.w500))),
+        ]),
+        const SizedBox(height: 8),
+        if (!_loaded) const Padding(padding: EdgeInsets.all(8), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: _primary))))
+        else if (shown.isEmpty) Text('No reviews yet. Toured this home? Be the first to share how it went.', style: TextStyle(color: muted, fontSize: 14))
+        else for (final c in shown) _CommentTile(comment: c),
+      ])),
     );
   }
 }
@@ -1788,7 +1576,7 @@ class _AllReviewsPage extends StatelessWidget {
         title: const Text('All Reviews'),
       ),
       body: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         itemCount: comments.length,
         separatorBuilder: (_, __) => const Divider(height: 24),
         itemBuilder: (context, i) => _CommentTile(comment: comments[i]),
@@ -1883,69 +1671,24 @@ class _BookingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
-    return Material(
-      color: context.appCardColor,
-      elevation: 12,
-      child: SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-          decoration: BoxDecoration(
-            border: isDark ? Border.all(color: Colors.white12) : null,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Booking fee',
-                      style: TextStyle(
-                          fontSize: 11, color: context.appMutedTextColor),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      amount,
-                      style: const TextStyle(
-                        color: _primary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (note != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          note!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 10, color: context.appMutedTextColor),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: onBook,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _primary,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                ),
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: const Text(
-                  'Book tour',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final dark = context.isDarkMode;
+    final paper = dark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
+    final line = dark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final btnBg = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final btnFg = dark ? const Color(0xFF12100D) : const Color(0xFFFFFDF8);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      decoration: BoxDecoration(color: paper, border: Border(top: BorderSide(color: line))),
+      child: SafeArea(top: false, child: Row(children: [
+        Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Tour booking fee', style: TextStyle(color: muted, fontSize: 12)),
+          Text(amount, style: GoogleFonts.playfairDisplay(color: ink, fontSize: 20, fontWeight: FontWeight.w600)),
+        ])),
+        const SizedBox(width: 16),
+        SizedBox(height: 48, child: FilledButton.icon(onPressed: onBook, icon: const Icon(Icons.calendar_today_outlined, size: 16), label: const Text('Book a tour', style: TextStyle(fontWeight: FontWeight.w500)), style: FilledButton.styleFrom(backgroundColor: btnBg, foregroundColor: btnFg, padding: const EdgeInsets.symmetric(horizontal: 24), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))))),
+      ])),
     );
   }
 }
@@ -2010,29 +1753,26 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
   Widget build(BuildContext context) {
     final similar = _similar;
     if (similar.isEmpty) return const SizedBox.shrink();
-
+    final dark = context.isDarkMode;
+    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Similar Properties',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: context.appOnSurface,
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final property in similar)
-            PropertyListingCard(
-              property: property,
-              onOpen: () => _openDetails(context, property),
-              onPlayVideo: () => _openVideoTour(context, property),
-            ),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 32, 0, 32),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(right: 20), child: Text('Similar homes', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink))),
+        const SizedBox(height: 12),
+        SizedBox(height: 220, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(right: 20), itemCount: similar.length, separatorBuilder: (_, __) => const SizedBox(width: 16), itemBuilder: (_, i) {
+          final p = similar[i];
+          final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? '').toString();
+          return GestureDetector(onTap: () => _openDetails(context, p), child: SizedBox(width: 224, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 4/3, child: Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFEFE4CC))))),
+            const SizedBox(height: 8),
+            Text((p['name'] ?? p['title'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
+            Text('${(p['location'] ?? p['subCounty'] ?? '').toString()} · ${p['bedrooms'] ?? 2} bd', style: TextStyle(color: muted, fontSize: 12)),
+            Text(formatUgx(p['price']), style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
+          ])));
+        })),
+      ]),
     );
   }
 
