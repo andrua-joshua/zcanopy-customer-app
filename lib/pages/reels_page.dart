@@ -429,9 +429,15 @@ class _ReelsPageState extends State<ReelsPage> {
                         textInputAction: TextInputAction.search,
                         style: const TextStyle(color: Colors.white, fontSize: 15, shadows: shadow),
                         cursorColor: Colors.white,
-                        decoration: const InputDecoration.collapsed(
+                        decoration: const InputDecoration(
                           hintText: 'Search video tours',
                           hintStyle: TextStyle(color: Colors.white70, fontSize: 15, shadows: shadow),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
                       ),
                     ),

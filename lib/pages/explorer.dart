@@ -328,7 +328,7 @@ class _ExplorePageState extends State<ExplorePage> {
                         onChanged: _onSearch,
                         onSubmitted: _commitSearch,
                         textInputAction: TextInputAction.search,
-                        decoration: InputDecoration.collapsed(hintText: 'Search areas or property names', hintStyle: TextStyle(color: muted, fontSize: 15)),
+                        decoration: InputDecoration(hintText: 'Search areas or property names', hintStyle: TextStyle(color: muted, fontSize: 15), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, filled: false, isDense: true, contentPadding: EdgeInsets.zero),
                         style: TextStyle(color: ink, fontSize: 15),
                       )),
                       if (_query.isNotEmpty)

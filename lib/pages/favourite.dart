@@ -135,13 +135,13 @@ class _FavouritePageState extends State<FavouritePage> {
     await loadInitialData();
   }
 
-  Future<void> loadInitialData() async {
+  Future<void> loadInitialData({bool silent = false}) async {
     if (!AuthService.instance.isSignedIn) {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted && !silent) setState(() => isLoading = false);
       return;
     }
 
-    setState(() => isLoading = true);
+    if (!silent) setState(() => isLoading = true);
     try {
       final data = await _api.getFavorites(page: 1, limit: itemsPerPage);
       final list = _extract(data);
@@ -151,11 +151,11 @@ class _FavouritePageState extends State<FavouritePage> {
           displayedFavourites = list.take(itemsPerPage).toList();
           _page = 1;
           _hasMore = list.length >= itemsPerPage;
-          isLoading = false;
+          if (!silent) isLoading = false;
         });
       }
     } on ApiException {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           favourites = [];
           displayedFavourites = [];
@@ -164,7 +164,7 @@ class _FavouritePageState extends State<FavouritePage> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           displayedFavourites = favourites.take(itemsPerPage).toList();
           isLoading = false;
@@ -270,9 +270,10 @@ class _FavouritePageState extends State<FavouritePage> {
                   ? _buildEmptyState(ink: ink, muted: muted)
                   : RefreshIndicator(
                       color: _gold,
-                      onRefresh: loadInitialData,
+                      onRefresh: () => loadInitialData(silent: true),
                       child: CustomScrollView(
                         controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
                           SliverToBoxAdapter(
                             child: Padding(
