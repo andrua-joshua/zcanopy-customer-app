@@ -13,6 +13,7 @@ import 'package:zcanopy/pages/loadIndicator.dart';
 import 'package:zcanopy/pages/reels_page.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/pages/notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/utils/currency.dart';
@@ -102,33 +103,18 @@ class _HomePageState extends State<HomeScreen> {
     if (!mounted) return;
     final id = property['id']?.toString() ?? '';
     if (id.isEmpty) return;
-    final prefs = Hive.box('myStore');
-    final wasSaved = _savedProperties.contains(id);
-    if (wasSaved) {
-      _savedProperties.remove(id);
-    } else {
-      _savedProperties.add(id);
-    }
-    prefs.put('savedProperties', _savedProperties.toList());
-    setState(() {});
     try {
-      await _apiService.toggleFavorite(
+      await SavedPropertiesController.instance.toggle(
         propertyId: id,
-        propertyTitle: property['name']?.toString(),
-        propertyLocation: property['location']?.toString(),
+        propertyTitle: (property['name'] ?? property['title'])?.toString(),
+        propertyLocation:
+            (property['location'] ?? property['subCounty'])?.toString(),
         brokerCode: property['brokerCode']?.toString(),
-        imageUrl: property['image']?.toString(),
+        imageUrl: (property['image'] ?? property['imageUrl'])?.toString(),
         price: property['price'] is num ? property['price'] as num : null,
       );
     } catch (_) {
-      if (wasSaved) {
-        _savedProperties.add(id);
-      } else {
-        _savedProperties.remove(id);
-      }
-      prefs.put('savedProperties', _savedProperties.toList());
       if (!mounted) return;
-      setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not update favourites. Try again.'),
@@ -138,7 +124,15 @@ class _HomePageState extends State<HomeScreen> {
     }
   }
 
-  bool _isSaved(String id) => _savedProperties.contains(id);
+  bool _isSaved(String id) => SavedPropertiesController.instance.isSaved(id);
+
+  void _onSavedPropertiesChanged() {
+    if (!mounted) return;
+    _savedProperties
+      ..clear()
+      ..addAll(SavedPropertiesController.instance.ids);
+    setState(() {});
+  }
 
   final ScrollController _reelScrollController = ScrollController();
   final Map<int, VideoPlayerController> _reelControllers = {};
@@ -162,10 +156,9 @@ class _HomePageState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    final stored = Hive.box('myStore').get('savedProperties');
-    if (stored is List) {
-      _savedProperties.addAll(stored.map((e) => e.toString()));
-    }
+    AuthService.instance.addListener(_onAuthChanged);
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
+    _savedProperties.addAll(SavedPropertiesController.instance.ids);
     loadInitialData();
     _loadVideoTours();
     _loadCurrentLocation();
@@ -611,8 +604,15 @@ class _HomePageState extends State<HomeScreen> {
     );
   }
 
+  void _onAuthChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
     _scrollController.dispose();
     _reelScrollController.dispose();
     _disposeReelControllers();

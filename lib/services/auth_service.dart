@@ -1,9 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 
-class AuthService {
+class AuthService extends ChangeNotifier {
   AuthService._();
 
   static final AuthService instance = AuthService._();
@@ -99,6 +100,7 @@ class AuthService {
     try {
       final profile = await _api.getCustomerProfile();
       await _storeProfile(profile);
+      notifyListeners();
     } catch (_) {}
   }
 
@@ -121,12 +123,14 @@ class AuthService {
     await _store.delete('loginType');
     await _store.delete('sessionID');
     await _store.delete('sessionUuid');
+    await _store.delete('savedProperties');
     try {
       await Hive.box('notifications').delete('items');
     } catch (_) {}
     try {
       await _api.ensureCustomerSession(force: true);
     } catch (_) {}
+    notifyListeners();
   }
 
   Future<void> _applySession(
@@ -145,6 +149,7 @@ class AuthService {
     if (customer is Map) {
       await _storeProfile(Map<String, dynamic>.from(customer));
     }
+    notifyListeners();
   }
 
   Future<void> _storeProfile(Map<String, dynamic> profile) async {

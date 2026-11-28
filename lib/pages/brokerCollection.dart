@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
+import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
 import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
@@ -38,11 +39,24 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   @override
   void initState() {
     super.initState();
-    _savedProperties.addAll(
-      (Hive.box('myStore').get('savedProperties', defaultValue: []) as List)
-          .map((e) => e.toString()),
-    );
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
+    _savedProperties.addAll(SavedPropertiesController.instance.ids);
     _load();
+  }
+
+  @override
+  void dispose() {
+    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
+    super.dispose();
+  }
+
+  void _onSavedPropertiesChanged() {
+    if (!mounted) return;
+    setState(() {
+      _savedProperties
+        ..clear()
+        ..addAll(SavedPropertiesController.instance.ids);
+    });
   }
 
   Future<void> _load() async {
@@ -87,18 +101,43 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
     }
   }
 
-  void _toggleSaveProperty(String id) {
-    final prefs = Hive.box('myStore');
-    if (_savedProperties.contains(id)) {
-      _savedProperties.remove(id);
-    } else {
-      _savedProperties.add(id);
+  Future<void> _toggleSaveProperty(String id) async {
+    if (!await ensureSignedIn(context)) return;
+    if (!mounted) return;
+    final property = _properties.firstWhere(
+      (item) => item['id']?.toString() == id,
+      orElse: () => <String, dynamic>{'id': id},
+    );
+    final rawImage = property['imageUrl'] ?? property['image'];
+    final imageUrl = rawImage is List && rawImage.isNotEmpty
+        ? rawImage.first.toString()
+        : rawImage?.toString();
+    try {
+      await SavedPropertiesController.instance.toggle(
+        propertyId: id,
+        propertyTitle:
+            (property['title'] ?? property['name'] ?? property['houseName'])
+                ?.toString(),
+        propertyLocation:
+            (property['location'] ?? property['subCounty'])?.toString(),
+        brokerCode: (property['brokerCode'] ?? widget.brokerCode).toString(),
+        imageUrl: imageUrl,
+        price: property['price'] is num
+            ? property['price'] as num
+            : num.tryParse('${property['price']}'),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update favourites. Try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
-    prefs.put('savedProperties', _savedProperties.toList());
-    setState(() {});
   }
 
-  bool _isSaved(String id) => _savedProperties.contains(id);
+  bool _isSaved(String id) => SavedPropertiesController.instance.isSaved(id);
 
   void _openDetails(Map<String, dynamic> property) {
     Navigator.push(

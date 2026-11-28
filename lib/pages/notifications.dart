@@ -1,10 +1,13 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/bookings.dart';
 import 'package:zcanopy/pages/payments.dart';
 import 'package:zcanopy/pages/properties.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/notification_inbox.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
@@ -23,6 +26,7 @@ class NotificationsPage extends StatefulWidget {
 
 class _NotificationsPageState extends State<NotificationsPage> {
   final ScrollController _scrollController = ScrollController();
+  StreamSubscription<BoxEvent>? _inboxSubscription;
   final Box box = Hive.box('notifications');
   final GatewayApi _api = GatewayApi();
 
@@ -39,6 +43,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   void initState() {
     super.initState();
+    AuthService.instance.addListener(_onAuthChanged);
+    _inboxSubscription = box.watch(key: NotificationInbox.itemsKey).listen((_) {
+      _onInboxChanged();
+    });
     _loadCached();
     if (AuthService.instance.isSignedIn) {
       _getNotif(refresh: true);
@@ -50,8 +58,33 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    _inboxSubscription?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) return;
+    if (AuthService.instance.isSignedIn) {
+      setState(() => _error = null);
+      _getNotif(refresh: true);
+      return;
+    }
+    setState(() {
+      _notifications = const [];
+      _page = 1;
+      _total = 0;
+      _hasMore = true;
+      _isLoading = false;
+      _isLoadingMore = false;
+      _error = null;
+    });
+  }
+
+  void _onInboxChanged() {
+    if (!mounted) return;
+    setState(_loadCached);
   }
 
   void _onScroll() {
@@ -66,9 +99,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   void _loadCached() {
-    final cached = box.get('items');
-    if (cached is! List) return;
-    _notifications = List<Map<String, dynamic>>.from(cached);
+    _notifications = NotificationInbox.read();
     _total = _notifications.length;
     _hasMore = true;
   }

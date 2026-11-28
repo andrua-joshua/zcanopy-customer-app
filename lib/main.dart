@@ -2,9 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:zcanopy/pages/welcome.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/device_identity.dart';
+import 'package:zcanopy/services/notification_inbox.dart';
 import 'package:zcanopy/services/notification_service.dart';
 import 'package:zcanopy/pages/homeScreen.dart';
+import 'package:zcanopy/pages/notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -23,12 +26,13 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   await Hive.initFlutter();
-  var box = await Hive.openBox('notifications');
-  await box.add({
-    "title": message.notification?.title ?? "ZCanopy Update",
-    "body": message.notification?.body ?? "",
-    "time": DateTime.now().toString(),
-  });
+  await Hive.openBox('notifications');
+  await NotificationInbox.append(
+    id: message.messageId,
+    title: message.notification?.title ?? 'ZCanopy Update',
+    message: message.notification?.body ?? '',
+    type: message.data['type']?.toString(),
+  );
 
   _showNotification(message);
   try {
@@ -127,16 +131,13 @@ class SplashWrapper extends StatefulWidget {
 
 class _SplashWrapperState extends State<SplashWrapper> {
   final database = Hive.box('myStore');
-  late Box notificationsBox;
   var userID;
 
   @override
   void initState() {
     super.initState();
-    notificationsBox = Hive.box('notifications');
     userID = database.get('userID');
     _initSettings();
-    mockFirebaseMessage();
 
     NotificationService().init();
 
@@ -157,44 +158,38 @@ class _SplashWrapperState extends State<SplashWrapper> {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
       await _storeNotification(message);
 
-//incase the backend forces us to logut / revoke the session
- if (message.data['action'] == 'LOGOUT') {
-    Hive.box('myStore').clear();
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const OnBoardingScreen()),
-    );
-  }
-  else{
-   _showNotification(message);
-      setState(() {}); // refresh UI if needed
-  }
+      if (message.data['action'] == 'LOGOUT') {
+        await AuthService.instance.signOut();
+        final nav = navigatorKey.currentState;
+        if (nav != null) {
+          nav.pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const OnBoardingScreen()),
+            (_) => false,
+          );
+        }
+        return;
+      }
+
+      _showNotification(message);
     });
 
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) async {
       await _storeNotification(message);
-      debugPrint('Notification clicked!');
+      final nav = navigatorKey.currentState;
+      if (nav != null) {
+        nav.push(MaterialPageRoute(builder: (_) => const NotificationsPage()));
+      }
     });
   }
 
-  Future<void> mockFirebaseMessage() async {
-    final message = RemoteMessage(
-      notification: RemoteNotification(
-        title: 'Mock FCM',
-        body: 'Stored + displayed like real FCM',
-      ),
-    );
-
-    await _storeNotification(message);
-    _showNotification(message);
-  }
 
   Future<void> _storeNotification(RemoteMessage message) async {
-    await notificationsBox.add({
-      "title": message.notification?.title ?? "ZCanopy Alert",
-      "body": message.notification?.body ?? "",
-      "time": DateTime.now().toString(),
-    });
+    await NotificationInbox.append(
+      id: message.messageId,
+      title: message.notification?.title ?? 'ZCanopy Alert',
+      message: message.notification?.body ?? '',
+      type: message.data['type']?.toString(),
+    );
   }
 
   void _handleNavigation() {

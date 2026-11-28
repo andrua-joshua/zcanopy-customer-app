@@ -5,7 +5,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:zcanopy/pages/filter_wizard.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/services/search_recents.dart';
+import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
 
@@ -33,7 +35,6 @@ class _ExplorePageState extends State<ExplorePage> {
   int _page = 1;
   final List<Map<String, dynamic>> _items = [];
   List<Map<String, dynamic>> _tours = [];
-  final Set<String> _saved = {};
   Timer? _debounce;
 
   static const _cats = [
@@ -73,6 +74,7 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
     _recents = SearchRecents.read(SearchRecents.propertyKey);
     _searchFocus.addListener(() {
       if (!mounted) return;
@@ -86,7 +88,42 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   @override
-  void dispose() { _debounce?.cancel(); _searchCtrl.dispose(); _searchFocus.dispose(); _scrollCtrl.dispose(); super.dispose(); }
+  void dispose() { SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged); _debounce?.cancel(); _searchCtrl.dispose(); _searchFocus.dispose(); _scrollCtrl.dispose(); super.dispose(); }
+
+  void _onSavedPropertiesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleSaveProperty(Map<String, dynamic> property) async {
+    if (!await ensureSignedIn(context)) return;
+    final id = property['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+    final rawImage = property['imageUrl'] ?? property['image'];
+    final imageUrl = rawImage is List && rawImage.isNotEmpty
+        ? rawImage.first.toString()
+        : rawImage?.toString();
+    try {
+      await SavedPropertiesController.instance.toggle(
+        propertyId: id,
+        propertyTitle: (property['name'] ?? property['title'])?.toString(),
+        propertyLocation:
+            (property['location'] ?? property['subCounty'])?.toString(),
+        brokerCode: property['brokerCode']?.toString(),
+        imageUrl: imageUrl,
+        price: property['price'] is num
+            ? property['price'] as num
+            : num.tryParse('${property['price']}'),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update favourites. Try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
 
   Future<void> _loadTours() async {
     try {
@@ -383,7 +420,7 @@ class _ExplorePageState extends State<ExplorePage> {
                     if (i >= _items.length) return null;
                     final p = _items[i];
                     final id = p['id']?.toString() ?? '';
-                    final saved = _saved.contains(id);
+                    final saved = SavedPropertiesController.instance.isSaved(id);
                     final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? '').toString();
                     final title = (p['name'] ?? p['title'] ?? 'Property').toString();
                     final area = (p['location'] ?? p['subCounty'] ?? '').toString();
@@ -397,7 +434,8 @@ class _ExplorePageState extends State<ExplorePage> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Expanded(child: Stack(children: [
                           ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.network(img, width: double.infinity, height: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFEFE4CC), child: Icon(Icons.home_outlined, color: muted)))),
-                          Positioned(top: 10, right: 10, child: GestureDetector(onTap: () => setState(() => saved ? _saved.remove(id) : _saved.add(id)), child: Container(width: 36, height: 36, decoration: BoxDecoration(color: _snow.withValues(alpha: 0.9), shape: BoxShape.circle), child: Icon(saved ? Icons.bookmark : Icons.bookmark_border, size: 18, color: _night)))),
+                          Positioned(top: 10, right: 10, child: GestureDetector(onTap: () => _toggleSaveProperty(p), child: Container(width: 36, height: 36, decoration: BoxDecoration(color: _snow.withValues(alpha: 0.9), shape: BoxShape.circle), child: Icon(saved ? Icons.bookmark : Icons.bookmark_border, size: 18, color: _night)))
+),
                           if (booked) Positioned(top: 10, left: 10, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: _night.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(999)), child: const Text('Booked', style: TextStyle(color: _snow, fontSize: 11, fontWeight: FontWeight.w500)))),
                           if (hasVideo) Positioned(bottom: 10, left: 10, child: Container(width: 28, height: 28, decoration: BoxDecoration(color: _night.withValues(alpha: 0.7), shape: BoxShape.circle), child: const Icon(Icons.play_arrow_rounded, color: _snow, size: 16))),
                         ])),

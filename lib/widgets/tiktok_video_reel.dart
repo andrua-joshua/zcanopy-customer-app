@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:hive/hive.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
-import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/currency.dart';
 
@@ -31,7 +30,6 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
   late final PageController _pageController;
   final Map<String, VideoPlayerController> _controllers = {};
   final Set<String> _saved = {};
-  final Set<String> _busySave = {};
   final Map<String, int> _clipIndex = {};
   final Map<String, ({Duration pos, Duration dur})> _progress = {};
   Timer? _progressTimer;
@@ -44,6 +42,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, widget.videos.isEmpty ? 0 : widget.videos.length - 1);
     _pageController = PageController(initialPage: _currentIndex);
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
     _loadSaved();
     _initForIndex(_currentIndex);
     _progressTimer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tickProgress());
@@ -69,11 +68,14 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
   }
 
   void _loadSaved() {
-    try {
-      if (!Hive.isBoxOpen('myStore')) return;
-      final stored = Hive.box('myStore').get('savedProperties');
-      if (stored is List) _saved.addAll(stored.map((e) => e.toString()));
-    } catch (_) {}
+    _saved
+      ..clear()
+      ..addAll(SavedPropertiesController.instance.ids);
+  }
+
+  void _onSavedPropertiesChanged() {
+    if (!mounted) return;
+    setState(_loadSaved);
   }
 
   String _id(Map<String, dynamic> v) => (v['id'] ?? v['videoUrl'] ?? '').toString();
@@ -231,33 +233,27 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     final id = _id(v);
-    if (id.isEmpty || _busySave.contains(id)) return;
-    final wasSaved = _saved.contains(id);
-    setState(() {
-      wasSaved ? _saved.remove(id) : _saved.add(id);
-      _busySave.add(id);
-    });
+    if (id.isEmpty || SavedPropertiesController.instance.isBusy(id)) return;
+    final imageUrl = (v['imageUrl'] is List && (v['imageUrl'] as List).isNotEmpty)
+        ? (v['imageUrl'] as List).first.toString()
+        : v['imageUrl']?.toString();
     try {
-      if (Hive.isBoxOpen('myStore')) {
-        Hive.box('myStore').put('savedProperties', _saved.toList());
-      }
-    } catch (_) {}
-    try {
-      await GatewayApi().toggleFavorite(
+      await SavedPropertiesController.instance.toggle(
         propertyId: id,
-        propertyTitle: v['title']?.toString(),
-        propertyLocation: v['location']?.toString(),
+        propertyTitle: (v['title'] ?? v['name'])?.toString(),
+        propertyLocation: (v['location'] ?? v['subCounty'])?.toString(),
         brokerCode: v['brokerCode']?.toString(),
-        imageUrl: (v['imageUrl'] is List && (v['imageUrl'] as List).isNotEmpty) ? (v['imageUrl'] as List).first.toString() : null,
+        imageUrl: imageUrl,
         price: v['price'] is num ? v['price'] as num : num.tryParse('${v['price']}'),
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        wasSaved ? _saved.add(id) : _saved.remove(id);
-      });
-    } finally {
-      if (mounted) setState(() => _busySave.remove(id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update favourites. Try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
@@ -290,6 +286,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
 
   @override
   void dispose() {
+    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
     widget.playbackEnabled?.removeListener(_onPlaybackChanged);
     _progressTimer?.cancel();
     for (final c in _controllers.values) {

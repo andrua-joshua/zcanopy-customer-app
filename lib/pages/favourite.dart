@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/currency.dart';
 
@@ -34,6 +35,7 @@ class _FavouritePageState extends State<FavouritePage> {
   final _api = GatewayApi();
   int _page = 1;
   bool _hasMore = true;
+  bool _syncingSavedProperties = false;
   var userID;
 
   List<Map<String, dynamic>> favourites = [];
@@ -105,6 +107,8 @@ class _FavouritePageState extends State<FavouritePage> {
   @override
   void initState() {
     super.initState();
+    AuthService.instance.addListener(_onAuthChanged);
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
     if (AuthService.instance.isSignedIn) {
       loadInitialData();
     } else {
@@ -124,8 +128,38 @@ class _FavouritePageState extends State<FavouritePage> {
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) return;
+    if (!AuthService.instance.isSignedIn) {
+      setState(() {
+        favourites = const [];
+        displayedFavourites = const [];
+        isLoading = false;
+        isLoadingMore = false;
+        _page = 1;
+        _hasMore = true;
+      });
+      return;
+    }
+    loadInitialData(silent: true);
+  }
+
+  void _onSavedPropertiesChanged() {
+    if (!mounted || _syncingSavedProperties) return;
+    loadInitialData(silent: true);
+  }
+
+  void _applyServerSavedProperties(List<Map<String, dynamic>> list) {
+    _syncingSavedProperties = true;
+    SavedPropertiesController.instance
+        .mergeFromServer(list.map((item) => item['id']?.toString() ?? ''));
+    _syncingSavedProperties = false;
   }
 
   Future<void> _signIn() async {
@@ -145,6 +179,7 @@ class _FavouritePageState extends State<FavouritePage> {
     try {
       final data = await _api.getFavorites(page: 1, limit: itemsPerPage);
       final list = _extract(data);
+      _applyServerSavedProperties(list);
       if (mounted) {
         setState(() {
           favourites = list;
@@ -189,8 +224,13 @@ class _FavouritePageState extends State<FavouritePage> {
     try {
       final data =
           await _api.getFavorites(page: _page + 1, limit: itemsPerPage);
-      final list = _extract(data);
-      if (mounted) {
+        final list = _extract(data);
+        _syncingSavedProperties = true;
+        SavedPropertiesController.instance
+            .mergeFromServer(list.map((item) => item['id']?.toString() ?? ''));
+        _syncingSavedProperties = false;
+        if (mounted) {
+
         setState(() {
           _page++;
           favourites.addAll(list);
@@ -228,6 +268,7 @@ class _FavouritePageState extends State<FavouritePage> {
       );
       return;
     }
+    SavedPropertiesController.instance.removeLocal(propertyId);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

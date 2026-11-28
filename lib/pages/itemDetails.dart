@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:zcanopy/pages/brokerCollection.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 import 'package:zcanopy/utils/currency.dart';
@@ -319,6 +320,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   @override
   void initState() {
     super.initState();
+    SavedPropertiesController.instance.addListener(_onSavedPropertiesChanged);
     _revealContact = widget.revealContact;
     _isFavorited = _isSaved(widget.itemID);
     final prop = widget.property;
@@ -334,15 +336,18 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   @override
   void dispose() {
+    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
     _pageController.dispose();
     super.dispose();
   }
 
   _Variant get _variant => _model!.variants[_activeVariant];
 
-  bool _isSaved(String id) {
-    final list = database.get('savedProperties');
-    return list is List && list.contains(id);
+  bool _isSaved(String id) => SavedPropertiesController.instance.isSaved(id);
+
+  void _onSavedPropertiesChanged() {
+    if (!mounted) return;
+    setState(() => _isFavorited = _isSaved(widget.itemID));
   }
 
   List<String> _paidAccessIds() {
@@ -416,22 +421,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   Future<void> _toggleSave() async {
     if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
-    final id = _model!.id;
-    final List<String> list =
-        List<String>.from(database.get('savedProperties') ?? []);
-    final wasSaved = list.contains(id);
-    if (wasSaved) {
-      list.remove(id);
-    } else {
-      list.add(id);
-    }
-    setState(() => _isFavorited = !_isFavorited);
-    await database.put('savedProperties', list);
-
     final model = _model;
     if (model == null) return;
     try {
-      await GatewayApi().toggleFavorite(
+      await SavedPropertiesController.instance.toggle(
         propertyId: model.id,
         propertyTitle: model.title,
         propertyLocation: model.location,
@@ -443,15 +436,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         price: model.price is num ? model.price as num : 0,
       );
     } catch (_) {
-      final rollback = List<String>.from(database.get('savedProperties') ?? []);
-      if (wasSaved) {
-        if (!rollback.contains(id)) rollback.add(id);
-      } else {
-        rollback.remove(id);
-      }
-      await database.put('savedProperties', rollback);
       if (!mounted) return;
-      setState(() => _isFavorited = wasSaved);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not update favourites. Try again.'),

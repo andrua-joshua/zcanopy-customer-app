@@ -38,6 +38,7 @@ class GatewayApi {
     await _store.delete('customerFirstName');
     await _store.delete('customerLastName');
     await _store.delete('customerPhone');
+    await _store.delete('savedProperties');
   }
 
   // ==================== TRANSPORT ====================

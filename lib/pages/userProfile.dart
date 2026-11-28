@@ -36,7 +36,23 @@ class _ProfilePageState extends State<ProfilePage> {
   static const _night = Color(0xFF1E1B16); static const _danger = Color(0xFFB45454);
 
   @override
-  void initState() { super.initState(); _loadWallet(); }
+  void initState() {
+    super.initState();
+    AuthService.instance.addListener(_onAuthChanged);
+    _loadWallet();
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) return;
+    setState(() => _balance = null);
+    _loadWallet();
+  }
 
   Future<void> _loadWallet() async {
     final broker = BrokerSession.instance.isSignedIn;

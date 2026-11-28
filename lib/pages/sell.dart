@@ -141,7 +141,7 @@ class _SellPageState extends State<SellPage> {
       'Plan',
     ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -186,66 +186,58 @@ class _SellPageState extends State<SellPage> {
             ),
           ),
           const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: context.appPaper,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: context.appLine),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_step == 0) ..._buildDetailsStep(),
-                if (_step == 1) ..._buildAreasStep(),
-                if (_step == 2) ..._buildVerifyStep(),
-                if (_step == 3) ..._buildKycStep(),
-                if (_step == 4) ..._buildPlanStep(),
-                if (_error != null) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    _error!,
-                    style: TextStyle(fontSize: 13, color: Colors.red.shade600),
-                  ),
-                ],
-                if (_notice != null) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    _notice!,
-                    style: TextStyle(fontSize: 13, color: context.appSage),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _busy ? null : _continueOnboarding,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.appNight,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: _busy
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            _step == 4
-                                ? 'Finish upgrade'
-                                : _isCustomerUpgrade && _step == 0
-                                    ? 'Confirm details'
-                                    : 'Continue',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                  ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_step == 0) ..._buildDetailsStep(),
+              if (_step == 1) ..._buildAreasStep(),
+              if (_step == 2) ..._buildVerifyStep(),
+              if (_step == 3) ..._buildKycStep(),
+              if (_step == 4) ..._buildPlanStep(),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                Text(
+                  _error!,
+                  style: TextStyle(fontSize: 13, color: Colors.red.shade600),
                 ),
               ],
-            ),
+              if (_notice != null) ...[
+                const SizedBox(height: 14),
+                Text(
+                  _notice!,
+                  style: TextStyle(fontSize: 13, color: context.appSage),
+                ),
+              ],
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _busy ? null : _continueOnboarding,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.appNight,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _step == 4
+                              ? 'Finish upgrade'
+                              : _isCustomerUpgrade && _step == 0
+                                  ? 'Confirm details'
+                                  : 'Continue',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 18),
           Center(
@@ -306,7 +298,7 @@ class _SellPageState extends State<SellPage> {
           ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -327,81 +319,73 @@ class _SellPageState extends State<SellPage> {
             style: TextStyle(fontSize: 14, color: context.appMuted, height: 1.5),
           ),
           const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: context.appPaper,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: context.appLine),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'How it works',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: context.appInk,
-                  ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'How it works',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: context.appInk,
                 ),
-                const SizedBox(height: 16),
-                ...List.generate(steps.length, (index) {
-                  final step = steps[index];
-                  return Padding(
-                    padding: EdgeInsets.only(bottom: index == steps.length - 1 ? 0 : 18),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: context.appChampagne,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                color: context.appGoldDeep,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
+              ),
+              const SizedBox(height: 16),
+              ...List.generate(steps.length, (index) {
+                final step = steps[index];
+                return Padding(
+                  padding: EdgeInsets.only(bottom: index == steps.length - 1 ? 0 : 18),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: context.appChampagne,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              color: context.appGoldDeep,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                step['title'] ?? '',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: context.appInk,
-                                ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              step['title'] ?? '',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: context.appInk,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                step['body'] ?? '',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: context.appMuted,
-                                  height: 1.4,
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              step['body'] ?? '',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: context.appMuted,
+                                height: 1.4,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
           ),
           const SizedBox(height: 18),
           if (signedIn)
