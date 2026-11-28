@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:zcanopy/pages/welcome.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:zcanopy/services/device_identity.dart';
 import 'package:zcanopy/services/notification_service.dart';
 import 'package:zcanopy/pages/homeScreen.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -42,7 +43,7 @@ void _showNotification(RemoteMessage message) async {
         'ZCanopy Alerts',
         importance: Importance.max,
         priority: Priority.high,
-        icon: 'taskbar',
+        icon: 'ic_notification',
       );
   const NotificationDetails platformChannelSpecifics = NotificationDetails(
     android: androidPlatformChannelSpecifics,
@@ -61,6 +62,7 @@ void main() async {
   await Hive.initFlutter();
   await Hive.openBox('myStore');
   await Hive.openBox('notifications');
+  await DeviceIdentity.initialize();
 
   themeController.init();
 
@@ -76,7 +78,7 @@ Future<void> _initializeServices() async {
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   const AndroidInitializationSettings initializationSettingsAndroid =
-      AndroidInitializationSettings('taskbar');
+      AndroidInitializationSettings('ic_notification');
   const InitializationSettings initializationSettings = InitializationSettings(
     android: initializationSettingsAndroid,
   );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
@@ -100,12 +99,6 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   }
 
   bool _isSaved(String id) => _savedProperties.contains(id);
-
-  Future<void> _launch(Uri uri) async {
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
 
   void _openDetails(Map<String, dynamic> property) {
     Navigator.push(
@@ -239,12 +232,6 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
                 initials: _initials,
                 rating: widget.brokerRating,
                 listingCount: _properties.length,
-                onWhatsApp: () => _launch(
-                  Uri.parse(
-                    'https://wa.me/${widget.brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '')}',
-                  ),
-                ),
-                onCall: () => _launch(Uri.parse('tel:${widget.brokerPhone}')),
               ),
             ),
             if (_loading)
@@ -325,16 +312,12 @@ class _BrokerHeader extends StatelessWidget {
   final String initials;
   final num? rating;
   final int listingCount;
-  final VoidCallback onWhatsApp;
-  final VoidCallback onCall;
 
   const _BrokerHeader({
     required this.name,
     required this.initials,
     required this.rating,
     required this.listingCount,
-    required this.onWhatsApp,
-    required this.onCall,
   });
 
   @override
@@ -447,40 +430,6 @@ class _BrokerHeader extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onWhatsApp,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF128C7E),
-                    side: const BorderSide(color: Color(0xFF128C7E)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.chat_outlined, size: 18),
-                  label: const Text('WhatsApp'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onCall,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _primary,
-                    side: const BorderSide(color: _primary),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.phone_outlined, size: 18),
-                  label: const Text('Call'),
                 ),
               ),
             ],

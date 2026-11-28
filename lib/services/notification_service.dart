@@ -16,7 +16,7 @@ class NotificationService {
   Future<void> init() async {
     // Initialize the notification plugin
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('ic_notification');
 
     const InitializationSettings initSettings =
         InitializationSettings(android: androidSettings);
@@ -42,7 +42,7 @@ class NotificationService {
       channelDescription: 'channel_description',
       importance: Importance.max,
       priority: Priority.high,
-      icon: 'taskbar',
+      icon: 'ic_notification',
     );
 
     const NotificationDetails details =

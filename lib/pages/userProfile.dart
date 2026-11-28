@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:zcanopy/pages/broker_bookings.dart';
 import 'package:zcanopy/pages/editProfile.dart';
 import 'package:zcanopy/pages/help.dart';
-import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/pages/my_bookings.dart';
 import 'package:zcanopy/pages/settings.dart';
+import 'package:zcanopy/pages/subscriptionsPage.dart';
+import 'package:zcanopy/pages/wallet.dart';
 import 'package:zcanopy/services/auth_service.dart';
+import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/currency.dart';
@@ -20,7 +23,7 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final _db = Hive.box('myStore');
   final _api = GatewayApi();
-  List<Map<String, dynamic>> _saved = [];
+  String? _balance;
   bool _loading = false;
 
   static const _ivoryL = Color(0xFFF7F2E9); static const _ivoryD = Color(0xFF12100D);
@@ -33,62 +36,34 @@ class _ProfilePageState extends State<ProfilePage> {
   static const _night = Color(0xFF1E1B16); static const _danger = Color(0xFFB45454);
 
   @override
-  void initState() { super.initState(); _loadSaved(); }
+  void initState() { super.initState(); _loadWallet(); }
 
-  Map<String, dynamic> _normalizeSaved(Map<String, dynamic> raw) {
-    final m = Map<String, dynamic>.from(raw);
-    final prop = raw['property'] is Map ? Map<String, dynamic>.from(raw['property'] as Map) : null;
-    final src = prop ?? m;
-    // favorite entity fields -> property-like fields
-    m['id'] = (src['id'] ?? src['propertyId'] ?? m['propertyId'] ?? m['id'] ?? '').toString();
-    m['name'] = (src['name'] ?? src['title'] ?? src['propertyTitle'] ?? m['propertyTitle'] ?? m['name'] ?? m['title'] ?? 'Property').toString();
-    m['title'] = m['name'];
-    m['location'] = (src['location'] ?? src['propertyLocation'] ?? src['subCounty'] ?? m['propertyLocation'] ?? m['location'] ?? '').toString();
-    m['subCounty'] = (src['subCounty'] ?? m['subCounty'] ?? '').toString();
-    m['district'] = (src['district'] ?? m['district'] ?? '').toString();
-    final img = src['imageUrl'] ?? src['image'] ?? src['photo'] ?? m['imageUrl'] ?? m['image'];
-    if (img is List) {
-      m['imageUrl'] = img;
-      m['image'] = img.isNotEmpty ? img.first.toString() : '';
-    } else {
-      final s = (img ?? '').toString();
-      m['image'] = s;
-      m['imageUrl'] = s.isNotEmpty ? [s] : [];
-    }
-    m['price'] = src['price'] ?? m['price'];
-    m['brokerCode'] = (src['brokerCode'] ?? m['brokerCode'] ?? '').toString();
-    m['brokerName'] = (src['brokerName'] ?? m['brokerName'] ?? '').toString();
-    return m;
-  }
-
-  Future<void> _loadSaved() async {
+  Future<void> _loadWallet() async {
+    final broker = BrokerSession.instance.isSignedIn;
+    if (!broker && !AuthService.instance.isSignedIn) return;
     if (_loading) return;
     setState(() => _loading = true);
     try {
-      if (AuthService.instance.isSignedIn) {
-        final data = await _api.getFavorites(page: 1, limit: 20);
-        final raw = data['favourites'] ?? data['favorites'] ?? data['properties'];
-        final list = raw is List
-            ? raw.whereType<Map>().map((e) => _normalizeSaved(Map<String, dynamic>.from(e))).toList()
-            : <Map<String, dynamic>>[];
-        if (mounted) setState(() => _saved = list);
-      } else {
-        final ids = (_db.get('savedProperties', defaultValue: <String>[]) as List).map((e) => e.toString()).toSet();
-        final cached = (_db.get('cachedProperties', defaultValue: <dynamic>[]) as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e));
-        final list = cached
-            .where((p) => ids.contains((p['id'] ?? p['propertyId'] ?? '').toString()))
-            .map(_normalizeSaved)
-            .toList();
-        if (mounted) setState(() => _saved = list);
-      }
-    } catch (_) {} finally {
+      final data = broker
+          ? await _api.getBrokerWallet()
+          : await _api.getCustomerWallet();
+      final wallet = data['wallet'] is Map
+          ? Map<String, dynamic>.from(data['wallet'] as Map)
+          : data;
+      final raw = wallet['balance'] ??
+          wallet['availableBalance'] ??
+          wallet['walletBalance'] ??
+          data['balance'] ??
+          0;
+      if (mounted) setState(() => _balance = raw.toString());
+    } catch (_) {
+      if (mounted) setState(() => _balance = null);
+    } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _signOut() async { await AuthService.instance.signOut(); if (mounted) setState(() {}); }
+  Future<void> _signOut() async { await AuthService.instance.signOut(); await BrokerSession.instance.signOut(); if (mounted) setState(() {}); }
 
   Future<void> _edit() async {
     if (!await ensureSignedIn(context)) return;
@@ -116,9 +91,18 @@ class _ProfilePageState extends State<ProfilePage> {
     final bg = dark ? _ivoryD : _ivoryL; final paper = dark ? _paperD : _paperL; final ink = dark ? _inkD : _inkL;
     final muted = dark ? _mutedD : _mutedL; final line = dark ? _lineD : _lineL; final goldDeep = dark ? _goldDeepD : _goldDeepL;
     final champagne = dark ? _champagneD : _champagneL;
-    final signedIn = AuthService.instance.isSignedIn;
-    final name = signedIn ? AuthService.instance.displayName : 'Guest';
-    final email = signedIn ? (AuthService.instance.email ?? '') : '';
+    final broker = BrokerSession.instance.isSignedIn;
+    final signedIn = AuthService.instance.isSignedIn || broker;
+    final name = broker
+        ? BrokerSession.instance.displayName
+        : signedIn
+            ? AuthService.instance.displayName
+            : 'Guest';
+    final email = broker
+        ? (BrokerSession.instance.email ?? '')
+        : signedIn
+            ? (AuthService.instance.email ?? '')
+            : '';
     final photo = _db.get('photoURL') as String?;
     final initials = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).take(2).map((e) => e[0].toUpperCase()).join();
 
@@ -134,9 +118,11 @@ class _ProfilePageState extends State<ProfilePage> {
             Text('Keep a shortlist across devices, unlock exact locations after booking, and message brokers directly.', style: TextStyle(color: muted, fontSize: 15, height: 1.5)),
             const SizedBox(height: 24),
             Row(children: [
-              Expanded(child: SizedBox(height: 48, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: bg, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadSaved(); } }, child: const Text('Sign in')))),
+              Expanded(child: SizedBox(height: 48, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: bg, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadWallet(); } }, child: const Text('Sign in')
+))),
               const SizedBox(width: 8),
-              Expanded(child: SizedBox(height: 48, child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: ink, side: BorderSide(color: line), backgroundColor: paper, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadSaved(); } }, child: const Text('Create account')))),
+              Expanded(child: SizedBox(height: 48, child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: ink, side: BorderSide(color: line), backgroundColor: paper, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))), onPressed: () async { await ensureSignedIn(context); if (mounted) { setState(() {}); _loadWallet(); } }, child: const Text('Create account')
+))),
             ]),
           ] else ...[
             Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -147,53 +133,57 @@ class _ProfilePageState extends State<ProfilePage> {
                 Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.playfairDisplay(fontSize: 24, fontWeight: FontWeight.w500, color: ink)),
                 Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 13)),
                 const SizedBox(height: 6),
-                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(999)), child: Text('Customer', style: TextStyle(color: goldDeep, fontSize: 11, fontWeight: FontWeight.w500))),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(999)), child: Text(broker ? 'Broker' : 'Customer', style: TextStyle(color: goldDeep, fontSize: 11, fontWeight: FontWeight.w500))),
               ])),
-              InkWell(onTap: _edit, borderRadius: BorderRadius.circular(999), child: Container(width: 40, height: 40, decoration: BoxDecoration(color: paper, shape: BoxShape.circle, border: Border.all(color: line)), child: Icon(Icons.edit_outlined, size: 16, color: ink))),
+              if (!broker)
+                InkWell(onTap: _edit, borderRadius: BorderRadius.circular(999), child: Container(width: 40, height: 40, decoration: BoxDecoration(color: paper, shape: BoxShape.circle, border: Border.all(color: line)), child: Icon(Icons.edit_outlined, size: 16, color: ink))),
             ]),
             const SizedBox(height: 40),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Row(children: [Text('Saved homes', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)), if (_saved.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 8), child: Text('${_saved.length}', style: TextStyle(color: muted, fontSize: 14)))]),
-              if (_saved.isNotEmpty) GestureDetector(onTap: _loadSaved, child: Text('Refresh', style: TextStyle(color: goldDeep, fontSize: 13, fontWeight: FontWeight.w500))),
+              Text('Wallet & account', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
+              GestureDetector(onTap: _loadWallet, child: Text('Refresh', style: TextStyle(color: goldDeep, fontSize: 13, fontWeight: FontWeight.w500))),
             ]),
             const SizedBox(height: 16),
-            if (_loading)
-              const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: _gold)))
-            else if (_saved.isEmpty)
-              Container(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32), decoration: BoxDecoration(border: Border.all(color: line, style: BorderStyle.solid), borderRadius: BorderRadius.circular(16)),
-                child: Column(children: [
-                  Icon(Icons.favorite_border, color: goldDeep, size: 20),
-                  const SizedBox(height: 8),
-                  Text('No saved homes yet', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  Text('Tap the heart on any listing to keep it here.', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13)),
-                ]))
-            else
-              GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: _saved.length > 4 ? 4 : _saved.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 0.72, crossAxisSpacing: 16, mainAxisSpacing: 16),
-                itemBuilder: (_, i) {
-                  final p = _saved[i];
-                  final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? p['photo'] ?? '').toString();
-                  final title = (p['name'] ?? p['title'] ?? 'Property').toString();
-                  final area = (p['location'] ?? p['subCounty'] ?? '').toString();
-                  return GestureDetector(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: p))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: Stack(children: [
-                      ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(img, width: double.infinity, height: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: champagne))),
-                      Positioned(top: 8, right: 8, child: Container(width: 28, height: 28, decoration: BoxDecoration(color: paper.withValues(alpha: 0.9), shape: BoxShape.circle), child: const Icon(Icons.favorite, size: 14, color: _danger))),
-                    ])),
-                    const SizedBox(height: 8),
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600, height: 1.25)),
-                    const SizedBox(height: 2),
-                    Row(children: [Icon(Icons.location_on_outlined, size: 12, color: muted), const SizedBox(width: 2), Expanded(child: Text(area, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)))]),
-                    Text(formatUgx(p['price']), style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
-                  ]));
-                }),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(20), border: Border.all(color: line)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(width: 36, height: 36, decoration: BoxDecoration(color: champagne, borderRadius: BorderRadius.circular(12)), child: Icon(Icons.account_balance_wallet_outlined, size: 18, color: goldDeep)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(broker ? 'Broker wallet' : 'My wallet', style: TextStyle(color: muted, fontSize: 13))),
+                ]),
+                const SizedBox(height: 16),
+                if (_loading)
+                  const SizedBox(height: 30, child: Center(child: CircularProgressIndicator(color: _gold)))
+                else
+                  Text(
+                    _balance == null ? '—' : formatUgx(num.tryParse(_balance ?? '') ?? 0),
+                    style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w600, color: ink),
+                  ),
+                const SizedBox(height: 6),
+                Text('Available balance', style: TextStyle(color: muted, fontSize: 12)),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 42,
+                  child: FilledButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletPage(broker: broker))),
+                    style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: bg, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    child: const Text('View wallet details'),
+                  ),
+                ),
+              ]),
+            ),
           ],
           const SizedBox(height: 40),
           Text(signedIn ? 'Account' : 'App', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
           const SizedBox(height: 12),
           Container(decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Column(children: [
-            if (signedIn) _menuRow(Icons.calendar_today_outlined, 'My bookings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsPage())), showBorder: true),
+            if (signedIn) _menuRow(Icons.account_balance_wallet_outlined, broker ? 'Wallet & escrow' : 'My wallet', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletPage(broker: broker))), showBorder: true),
+            if (broker) _menuRow(Icons.calendar_month_outlined, 'Broker bookings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BrokerBookingsPage())), showBorder: true),
+            if (broker) _menuRow(Icons.workspace_premium_outlined, 'Subscriptions', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPage())), showBorder: true),
+            if (signedIn && !broker) _menuRow(Icons.calendar_today_outlined, 'My bookings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsPage())), showBorder: true),
             if (signedIn) _menuRow(Icons.settings_outlined, 'Settings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())), showBorder: true),
             _menuRow(Icons.help_outline_rounded, 'Help centre', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => HelpCenterPage())), showBorder: false),
           ])),

@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'package:zcanopy/services/device_identity.dart';
 
 class ApiConfig {
   ApiConfig._();
@@ -24,8 +25,10 @@ class ApiConfig {
 
   static Map<String, String> get headers {
     final token = sessionToken;
+    final deviceId = DeviceIdentity.peek();
     return {
       'Content-Type': 'application/json',
+      if (deviceId != null && deviceId.isNotEmpty) 'x-device-id': deviceId,
       if (token != null && token.isNotEmpty) ...{
         'x-session-id': token,
         'Authorization': 'Bearer $token',

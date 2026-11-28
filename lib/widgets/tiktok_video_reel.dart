@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:share_plus/share_plus.dart';
@@ -13,11 +14,13 @@ import 'package:zcanopy/utils/currency.dart';
 class TikTokVideoReel extends StatefulWidget {
   final List<Map<String, dynamic>> videos;
   final int initialIndex;
+  final ValueListenable<bool>? playbackEnabled;
 
   const TikTokVideoReel({
     super.key,
     required this.videos,
     this.initialIndex = 0,
+    this.playbackEnabled,
   });
 
   @override
@@ -44,6 +47,25 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     _loadSaved();
     _initForIndex(_currentIndex);
     _progressTimer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tickProgress());
+    widget.playbackEnabled?.addListener(_onPlaybackChanged);
+  }
+
+  void _onPlaybackChanged() {
+    final enabled = widget.playbackEnabled?.value ?? true;
+    if (!enabled) {
+      for (final controller in _controllers.values) {
+        if (controller.value.isInitialized && controller.value.isPlaying) {
+          controller.pause();
+        }
+      }
+      return;
+    }
+    final id = _idAt(_currentIndex);
+    if (id == null) return;
+    final controller = _controllers[_controllerKey(id, _clipIndex[id] ?? 0)];
+    if (controller != null && controller.value.isInitialized && !controller.value.isPlaying) {
+      controller.play();
+    }
   }
 
   void _loadSaved() {
@@ -102,7 +124,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     if (_controllers.containsKey(key)) {
       final c = _controllers[key]!;
       c.setVolume(_muted ? 0 : 1);
-      if (autoplay && c.value.isInitialized && !c.value.isPlaying) c.play();
+      if (autoplay && _playbackAllowed && c.value.isInitialized && !c.value.isPlaying) c.play();
       return;
     }
     final c = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -120,7 +142,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
           _advanceClip(id);
         }
       });
-      if (autoplay && _idAt(_currentIndex) == id && (_clipIndex[id] ?? 0) == clip) {
+      if (autoplay && _playbackAllowed && _idAt(_currentIndex) == id && (_clipIndex[id] ?? 0) == clip) {
         c.play();
       }
       setState(() {});
@@ -133,6 +155,8 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     }
     return const [];
   }
+
+  bool get _playbackAllowed => widget.playbackEnabled?.value ?? true;
 
   String? _idAt(int index) => (index >= 0 && index < widget.videos.length) ? _id(widget.videos[index]) : null;
   bool _isLoopingSingle(String id) => _clipsForId(id).length <= 1;
@@ -150,7 +174,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     final nextC = _controllers[_controllerKey(id, next)];
     nextC?.setVolume(_muted ? 0 : 1);
     nextC?.seekTo(Duration.zero);
-    nextC?.play();
+    if (_playbackAllowed) nextC?.play();
     if (mounted) setState(() {});
   }
 
@@ -180,12 +204,13 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
     if (id != null) {
       final c = _controllers[_controllerKey(id, _clipIndex[id] ?? 0)];
       c?.setVolume(_muted ? 0 : 1);
-      c?.play();
+      if (_playbackAllowed) c?.play();
     }
     setState(() {});
   }
 
   void _togglePlay(Map<String, dynamic> v) {
+    if (!_playbackAllowed) return;
     final id = _id(v);
     final c = _controllers[_controllerKey(id, _clipIndex[id] ?? 0)];
     if (c == null || !c.value.isInitialized) return;
@@ -265,6 +290,7 @@ class _TikTokVideoReelState extends State<TikTokVideoReel> {
 
   @override
   void dispose() {
+    widget.playbackEnabled?.removeListener(_onPlaybackChanged);
     _progressTimer?.cancel();
     for (final c in _controllers.values) {
       c.dispose();
@@ -405,7 +431,7 @@ class _ReelTile extends StatelessWidget {
           ),
           if (clipCount > 1)
             Positioned(
-              top: 12, left: 12, right: 80,
+              top: 76, left: 12, right: 80,
               child: Row(
                 children: List.generate(clipCount, (i) {
                   final done = i < clipIndex;

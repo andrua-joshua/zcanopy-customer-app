@@ -13,6 +13,8 @@ class Endpoints {
   static const String customerVideoTours = '/web/customer/video-tours';
   static const String customerNotifications = '/web/customer/notifications';
   static const String customerTransactions = '/web/customer/transactions';
+  static const String customerWallet = '/web/customer/wallet';
+  static const String webCustomerBookings = '/web/customer/bookings';
   static const String forgotPasswordSend = '/customer/forgot-password/otp/send';
   static const String forgotPasswordVerify =
       '/customer/forgot-password/otp/verify';
@@ -71,6 +73,21 @@ class Endpoints {
   static const String subscriptionCancel = '/subscriptions/cancel';
   static const String brokerSubscribeSuffix = '/subscribe';
   static const String brokerDashboard = '/brokers/dashboard/me';
+  static const String brokerRegister = '/broker/register';
+  static const String brokerOtpSend = '/broker/otp/send';
+  static const String brokerOtpVerify = '/broker/otp/verify';
+  static const String brokerSetup = '/auth/broker/setup';
+  static const String brokerLogin = '/auth/broker/login';
+  static const String brokerMe = '/brokers/me';
+  static const String brokerBookings = '/brokers/bookings';
+  static const String brokerWallet = '/brokers/wallet';
+  static const String brokerWalletTransactions = '/brokers/wallet/transactions';
+  static const String brokerWithdraw = '/brokers/withdraw';
+  static const String brokerWithdrawOtp = '/brokers/withdraw/request-otp';
+  static String bookingEscrow(String bookingCode) =>
+      '/web/customer/bookings/${Uri.encodeComponent(bookingCode)}/escrow';
+  static String bookingRelease(String bookingCode) =>
+      '/web/customer/bookings/${Uri.encodeComponent(bookingCode)}/release';
 
   static const String feedbackSubmit = '/brokers/feedback/submit';
   static const String accountDeletionOtp =

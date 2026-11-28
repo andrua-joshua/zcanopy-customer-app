@@ -28,7 +28,7 @@ class PropertyMonitorService {
     }
 
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings('taskbar');
+        AndroidInitializationSettings('ic_notification');
 
     const InitializationSettings initSettings =
         InitializationSettings(android: androidSettings);
@@ -144,7 +144,7 @@ class PropertyMonitorService {
       priority: Priority.low,
       ongoing: true,
       autoCancel: false,
-      icon: 'taskbar',
+      icon: 'ic_notification',
     );
 
     const NotificationDetails details =

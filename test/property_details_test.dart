@@ -37,6 +37,7 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('zcanopy_test');
     Hive.init(dir.path);
     await Hive.openBox('myStore');
+    await Hive.box('myStore').put('deviceId', 'test-device-id');
   });
 
   tearDownAll(() async {

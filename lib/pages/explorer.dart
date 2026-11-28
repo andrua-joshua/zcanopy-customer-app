@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:zcanopy/pages/filter_wizard.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/search_recents.dart';
 import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
 
@@ -17,7 +18,10 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   final _api = GatewayApi();
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
   final _scrollCtrl = ScrollController();
+  List<String> _recents = const <String>[];
+  bool _showSearchRecents = false;
   String _category = 'All';
   String _query = '';
   String _location = 'All';
@@ -69,6 +73,11 @@ class _ExplorePageState extends State<ExplorePage> {
   @override
   void initState() {
     super.initState();
+    _recents = SearchRecents.read(SearchRecents.propertyKey);
+    _searchFocus.addListener(() {
+      if (!mounted) return;
+      setState(() => _showSearchRecents = _searchFocus.hasFocus && _query.isEmpty);
+    });
     _fetch(refresh: true);
     _loadTours();
     _scrollCtrl.addListener(() {
@@ -77,12 +86,16 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   @override
-  void dispose() { _debounce?.cancel(); _searchCtrl.dispose(); _scrollCtrl.dispose(); super.dispose(); }
+  void dispose() { _debounce?.cancel(); _searchCtrl.dispose(); _searchFocus.dispose(); _scrollCtrl.dispose(); super.dispose(); }
 
   Future<void> _loadTours() async {
     try {
       final res = await _api.getVideoTours(page: 1, limit: 12);
-      final tours = (res['properties'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).where((p) => (p['video'] ?? '').toString().isNotEmpty).toList();
+      final tours = (res['properties'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).where((p) {
+        final raw = p['videoUrl'] ?? p['video'] ?? p['videoUrls'];
+        if (raw is List) return raw.any((item) => item.toString().trim().isNotEmpty);
+        return raw?.toString().trim().isNotEmpty ?? false;
+      }).toList();
       if (mounted) setState(() => _tours = tours);
     } catch (_) {}
   }
@@ -126,7 +139,93 @@ class _ExplorePageState extends State<ExplorePage> {
 
   void _onSearch(String v) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () { _query = v.trim(); _fetch(refresh: true); });
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      setState(() {
+        _query = v.trim();
+        _showSearchRecents = _query.isEmpty && _searchFocus.hasFocus;
+      });
+      _fetch(refresh: true);
+    });
+  }
+
+  Future<void> _commitSearch(String value) async {
+    final term = value.trim();
+    _debounce?.cancel();
+    _searchCtrl.text = term;
+    setState(() {
+      _query = term;
+      _showSearchRecents = false;
+    });
+    await SearchRecents.add(SearchRecents.propertyKey, term);
+    _recents = SearchRecents.read(SearchRecents.propertyKey);
+    if (!mounted) return;
+    setState(() {});
+    _fetch(refresh: true);
+  }
+
+  Future<void> _removeRecent(String term) async {
+    await SearchRecents.remove(SearchRecents.propertyKey, term);
+    _recents = SearchRecents.read(SearchRecents.propertyKey);
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Widget _buildSearchRecents({
+    required Color paper,
+    required Color ink,
+    required Color muted,
+    required Color line,
+  }) {
+    if (!_showSearchRecents || _query.isNotEmpty || _recents.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.history, size: 14, color: muted),
+              const SizedBox(width: 6),
+              Text('Recent searches', style: TextStyle(color: muted, fontSize: 11)),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () async {
+                  for (final term in _recents) {
+                    await SearchRecents.remove(SearchRecents.propertyKey, term);
+                  }
+                  _recents = SearchRecents.read(SearchRecents.propertyKey);
+                  if (!mounted) return;
+                  setState(() {});
+                },
+                child: Text('Clear', style: TextStyle(color: ink, fontSize: 11, decoration: TextDecoration.underline)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: _recents
+                .map(
+                  (term) => Chip(
+                    label: Text(term, style: TextStyle(fontSize: 11, color: ink)),
+                    backgroundColor: paper,
+                    side: BorderSide(color: line),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onDeleted: () => _removeRecent(term),
+                    deleteIcon: Icon(Icons.close, size: 14, color: muted),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
   }
 
   void _openFilterWizard() {
@@ -217,12 +316,23 @@ class _ExplorePageState extends State<ExplorePage> {
               child: Column(children: [
                 Row(children: [
                   Expanded(child: Container(
-                    height: 46, padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
+                    height: 46,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16)),
                     child: Row(children: [
                       Icon(Icons.search, color: muted, size: 20),
                       const SizedBox(width: 10),
-                      Expanded(child: TextField(controller: _searchCtrl, onChanged: _onSearch, decoration: InputDecoration.collapsed(hintText: 'Search areas or property names', hintStyle: TextStyle(color: muted, fontSize: 15)), style: TextStyle(color: ink, fontSize: 15))),
+                      Expanded(child: TextField(
+                        controller: _searchCtrl,
+                        focusNode: _searchFocus,
+                        onChanged: _onSearch,
+                        onSubmitted: _commitSearch,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration.collapsed(hintText: 'Search areas or property names', hintStyle: TextStyle(color: muted, fontSize: 15)),
+                        style: TextStyle(color: ink, fontSize: 15),
+                      )),
+                      if (_query.isNotEmpty)
+                        IconButton(onPressed: () => _commitSearch(''), icon: Icon(Icons.close, color: muted, size: 18), visualDensity: VisualDensity.compact),
                     ]),
                   )),
                   const SizedBox(width: 8),
@@ -231,6 +341,7 @@ class _ExplorePageState extends State<ExplorePage> {
                     child: Container(width: 46, height: 46, decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Icon(Icons.tune, color: ink, size: 20)),
                   ),
                 ]),
+                _buildSearchRecents(paper: paper, ink: ink, muted: muted, line: line),
                 const SizedBox(height: 12),
                 SizedBox(height: 36, child: ListView(scrollDirection: Axis.horizontal, children: _cats.map((c) {
                   final sel = c == _category;

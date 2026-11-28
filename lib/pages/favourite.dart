@@ -1,12 +1,10 @@
 ﻿import 'package:flutter/material.dart';
-import 'package:zcanopy/pages/loadIndicator.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/services/auth_service.dart';
+import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/currency.dart';
-import 'package:zcanopy/utils/theme_extensions.dart';
-import 'package:zcanopy/services/gateway_api.dart';
 
 class FavouritePage extends StatefulWidget {
   const FavouritePage({super.key});
@@ -16,6 +14,17 @@ class FavouritePage extends StatefulWidget {
 }
 
 class _FavouritePageState extends State<FavouritePage> {
+  static const _ivoryL = Color(0xFFF7F3EA);
+  static const _ivoryD = Color(0xFF14110E);
+  static const _paperL = Colors.white;
+  static const _paperD = Color(0xFF1E1B16);
+  static const _inkL = Color(0xFF14110E);
+  static const _inkD = Color(0xFFF7F3EA);
+  static const _mutedL = Color(0xFF6E6A61);
+  static const _mutedD = Color(0xFFAAA399);
+  static const _gold = Color(0xFFC9A24A);
+  static const _night = Color(0xFF14110E);
+
   bool isLoading = true;
   bool isLoadingMore = false;
   final ScrollController _scrollController = ScrollController();
@@ -29,22 +38,67 @@ class _FavouritePageState extends State<FavouritePage> {
 
   List<Map<String, dynamic>> favourites = [];
 
-  /// Maps a normalised gateway property onto the keys the card renders.
-  Map<String, dynamic> _toCard(Map<String, dynamic> property) {
-    final images = property['images'];
-    final image = images is List && images.isNotEmpty
-        ? images.first.toString()
-        : (property['image'] ?? '').toString();
+  String _imageUrlFrom(dynamic value) {
+    if (value is String) return value.trim();
+    if (value is Map) {
+      return (value['url'] ??
+              value['imageUrl'] ??
+              value['image'] ??
+              value['photo'] ??
+              '')
+          .toString()
+          .trim();
+    }
+    return '';
+  }
+
+  String _firstImage(dynamic value) {
+    if (value is List) {
+      for (final item in value) {
+        final url = _imageUrlFrom(item);
+        if (url.isNotEmpty) return url;
+      }
+      return '';
+    }
+    return _imageUrlFrom(value);
+  }
+
+  Map<String, dynamic> _toCard(Map<String, dynamic> favourite) {
+    final nested = favourite['property'] is Map
+        ? Map<String, dynamic>.from(favourite['property'] as Map)
+        : <String, dynamic>{};
+    final property = {...favourite, ...nested};
+    var image = '';
+    for (final candidate in [
+      property['images'],
+      property['imageUrl'],
+      property['image'],
+      property['photo'],
+      property['houseImg'],
+    ]) {
+      image = _firstImage(candidate);
+      if (image.isNotEmpty) break;
+    }
+    final propertyId = (property['propertyId'] ??
+            favourite['propertyId'] ??
+            property['id'] ??
+            favourite['id'] ??
+            '')
+        .toString();
     return {
       ...property,
-      'id': (property['id'] ?? '').toString(),
-      'houseName': (property['name'] ?? property['houseName'] ?? 'Property')
+      'id': propertyId,
+      'propertyId': propertyId,
+      'houseName': (property['name'] ??
+              property['title'] ??
+              property['houseName'] ??
+              'Property')
           .toString(),
-      'location': (property['location'] ?? '').toString(),
-      'price': property['price'] ?? 0,
+      'location': (property['location'] ?? property['subCounty'] ?? '').toString(),
+      'price': property['price'] ?? property['amount'] ?? 0,
       'houseImg': image,
       'rating': property['rating'] ?? 0,
-      'type': (property['type'] ?? '').toString(),
+      'type': (property['type'] ?? property['propertyType'] ?? '').toString(),
     };
   }
 
@@ -66,6 +120,12 @@ class _FavouritePageState extends State<FavouritePage> {
         loadMoreData();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _signIn() async {
@@ -94,8 +154,7 @@ class _FavouritePageState extends State<FavouritePage> {
           isLoading = false;
         });
       }
-    } on ApiException catch (e) {
-      print('Error loading favorites: ${e.message}');
+    } on ApiException {
       if (mounted) {
         setState(() {
           favourites = [];
@@ -104,8 +163,7 @@ class _FavouritePageState extends State<FavouritePage> {
           isLoadingMore = false;
         });
       }
-    } catch (e) {
-      print('Error loading favorites: $e');
+    } catch (_) {
       if (mounted) {
         setState(() {
           displayedFavourites = favourites.take(itemsPerPage).toList();
@@ -141,13 +199,13 @@ class _FavouritePageState extends State<FavouritePage> {
           isLoadingMore = false;
         });
       }
-    } catch (e) {
-      print('Error loading more favorites: $e');
+    } catch (_) {
       if (mounted) setState(() => isLoadingMore = false);
     }
   }
 
   Future<void> _removeFavorite(String propertyId, int index) async {
+    final removed = displayedFavourites[index];
     setState(() {
       if (index < displayedFavourites.length) {
         displayedFavourites.removeAt(index);
@@ -156,230 +214,288 @@ class _FavouritePageState extends State<FavouritePage> {
     });
     try {
       await _api.toggleFavorite(propertyId: propertyId);
+    } on ApiException {
       if (!mounted) return;
+      setState(() {
+        displayedFavourites.insert(index, removed);
+        favourites.insert(index, removed);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Removed from favorites"),
-          backgroundColor: Colors.green,
+          content: Text('Could not remove saved home'),
+          backgroundColor: Colors.redAccent,
         ),
       );
-    } on ApiException catch (e) {
-      print('Error removing favorite: ${e.message}');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Failed to remove from favorites"),
-          backgroundColor: Colors.red,
-        ),
-      );
+      return;
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Removed from saved homes'),
+        backgroundColor: Color(0xFF2E7D32),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? _ivoryD : _ivoryL;
+    final paper = dark ? _paperD : _paperL;
+    final ink = dark ? _inkD : _inkL;
+    final muted = dark ? _mutedD : _mutedL;
+
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text(
-          "Favourites",
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        backgroundColor: Color.fromARGB(255, 169, 97, 14),
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: () async {
-              if (!AuthService.instance.isSignedIn) {
-                await _signIn();
-                return;
-              }
-              setState(() {
-                isLoading = true;
-                displayedFavourites = [];
-              });
-              await loadInitialData();
-            },
+        title: Text(
+          'Saved homes',
+          style: TextStyle(
+            color: ink,
+            fontSize: 24,
+            fontWeight: FontWeight.w600,
           ),
-        ],
+        ),
       ),
-      body: Container(
-        decoration: context.isDarkMode
-            ? BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor)
-            : const BoxDecoration(
-                image: DecorationImage(
-                  image: AssetImage('assets/background.jpg'),
-                  fit: BoxFit.cover,
-                ),
-              ),
-        child: Container(
-          color: context.isDarkMode
-              ? Colors.transparent
-              : Colors.white.withOpacity(0.85),
-          child: !AuthService.instance.isSignedIn
-              ? _buildSignInState()
-              : isLoading
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                      child: ZLoadingIndicator(
-                    size: 25,
-                    strokeWidth: 2,
-                    color: Color.fromARGB(255, 169, 97, 14),
-                  )),
+      body: !AuthService.instance.isSignedIn
+          ? _buildSignInState(ink: ink, muted: muted)
+          : isLoading
+              ? Center(
+                  child: CircularProgressIndicator(color: _gold),
                 )
               : displayedFavourites.isEmpty
-                  ? _buildEmptyState()
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-                      itemCount: displayedFavourites.length + (isLoadingMore ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (index < displayedFavourites.length) {
-                          return _buildFavouriteCard(displayedFavourites[index], index);
-                        } else {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
-                            child: Center(
-                                child: ZLoadingIndicator(
-                              size: 22,
-                              strokeWidth: 2,
-                              color: Color.fromARGB(255, 169, 97, 14),
-                            )),
-                          );
-                        }
-                      }),
-        ),
-      ),
+                  ? _buildEmptyState(ink: ink, muted: muted)
+                  : RefreshIndicator(
+                      color: _gold,
+                      onRefresh: loadInitialData,
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                              child: Text(
+                                '${displayedFavourites.length} saved ${displayedFavourites.length == 1 ? 'home' : 'homes'}',
+                                style: TextStyle(color: muted, fontSize: 13),
+                              ),
+                            ),
+                          ),
+                          SliverPadding(
+                            padding:
+                                const EdgeInsets.fromLTRB(20, 12, 20, 100),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                childAspectRatio: 0.72,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 20,
+                              ),
+                              delegate:
+                                  SliverChildBuilderDelegate((context, index) {
+                                if (index >= displayedFavourites.length) {
+                                  return null;
+                                }
+                                return _buildFavouriteCard(
+                                  displayedFavourites[index],
+                                  index,
+                                  paper: paper,
+                                  ink: ink,
+                                  muted: muted,
+                                );
+                              }, childCount: displayedFavourites.length),
+                            ),
+                          ),
+                          if (isLoadingMore)
+                            const SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.all(20),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                      color: _gold),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
     );
   }
 
-  Widget _buildFavouriteCard(Map<String, dynamic> favourite, int index) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: context.isDarkMode ? const Color(0xFF2A2A2A) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+  Widget _buildFavouriteCard(
+    Map<String, dynamic> favourite,
+    int index, {
+    required Color paper,
+    required Color ink,
+    required Color muted,
+  }) {
+    final img = favourite['houseImg']?.toString() ?? '';
+    final title = favourite['houseName']?.toString() ?? 'Property';
+    final location = favourite['location']?.toString() ?? '';
+    final type = favourite['type']?.toString() ?? '';
+    final booked = favourite['status']?.toString().toLowerCase() == 'booked' ||
+        favourite['isAvailable'] == false;
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PropertyDetailsPage(
+              itemID: (favourite['propertyId'] ?? favourite['id'] ?? '').toString(),
+              brokerCode: favourite['brokerCode']?.toString(),
+            ),
           ),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.network(
+                    img,
+                    width: double.infinity,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: const Color(0xFFEFE4CC),
+                      child: Icon(Icons.home_outlined, color: muted),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: GestureDetector(
+                    onTap: () => _removeFavorite(
+                      favourite['id']?.toString() ?? '',
+                      index,
+                    ),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.bookmark,
+                        color: _night,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ),
+                if (booked)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'Booked',
+                        style: TextStyle(color: Colors.white, fontSize: 11),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                formatUgx(favourite['price']),
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            location,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+          if (type.isNotEmpty)
+            Text(
+              type,
+              style: TextStyle(color: muted, fontSize: 11),
+            ),
         ],
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.network(
-            favourite["houseImg"]?.toString() ?? '',
-            errorBuilder: (_, __, ___) => Container(
-              width: 60,
-              height: 60,
-              color: Colors.grey.shade200,
-              child: const Icon(Icons.home_outlined, color: Colors.grey),
-            ),
-            width: 60,
-            height: 60,
-            fit: BoxFit.cover,
-          ),
-        ),
-        title: Text(
-          favourite["houseName"],
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: context.isDarkMode ? Colors.white : Colors.black,
-          ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              "Location: ${favourite["location"]}",
-              style: TextStyle(
-                fontSize: 13,
-                color: context.isDarkMode ? Colors.grey.shade400 : Colors.grey[700],
-              ),
-            ),
-            Text(
-              "Price: ${formatUgx(favourite["price"])}",
-              style: TextStyle(
-                fontSize: 13,
-                color: context.isDarkMode ? Colors.grey.shade400 : Colors.grey[700],
-              ),
-            ),
-            Text(
-              "Rating: ${favourite["rating"]}",
-              style: TextStyle(
-                fontSize: 12,
-                color: context.isDarkMode ? Colors.grey.shade500 : Colors.grey[500],
-              ),
-            ),
-          ],
-        ),
-        trailing: IconButton(
-          icon: Icon(Icons.favorite, color: Colors.red),
-          onPressed: () =>
-              _removeFavorite(favourite['id'].toString(), index),
-        ),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => PropertyDetailsPage(property: favourite),
-            ),
-          );
-        },
-      ),
     );
   }
 
-  Widget _buildSignInState() {
+  Widget _buildSignInState({
+    required Color ink,
+    required Color muted,
+  }) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.favorite_border, size: 72, color: Colors.grey[400]),
+            Icon(Icons.bookmark_border, size: 72, color: muted),
             const SizedBox(height: 20),
             Text(
-              "Sign in to see your favourites",
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey[700],
-              ),
+              'Sign in to see saved homes',
               textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: ink,
+              ),
             ),
             const SizedBox(height: 10),
             Text(
-              "Save properties and keep them in sync across your devices.",
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              'Keep the homes you love in one clean place.',
               textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: muted),
             ),
-            const SizedBox(height: 20),
-            ElevatedButton(
+            const SizedBox(height: 22),
+            FilledButton(
               onPressed: _signIn,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color.fromARGB(255, 169, 97, 14),
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+              style: FilledButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: _night,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(999),
                 ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
               ),
-              child: const Text("Sign in"),
+              child: const Text('Sign in', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -387,35 +503,35 @@ class _FavouritePageState extends State<FavouritePage> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState({
+    required Color ink,
+    required Color muted,
+  }) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.favorite_border,
-            size: 80,
-            color: Colors.grey[300],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            "No favourites yet",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey[600],
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bookmark_border, size: 80, color: muted),
+            const SizedBox(height: 20),
+            Text(
+              'No saved homes yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: ink,
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            "Add properties to your favourites to see them here",
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
+            const SizedBox(height: 10),
+            Text(
+              'Tap the bookmark on any home to keep it here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: muted),
             ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

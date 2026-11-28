@@ -47,7 +47,9 @@ Map<String, dynamic> normalizeProperty(Map<String, dynamic> raw) {
     if (fromUrl is List && fromUrl.isNotEmpty) {
       return fromUrl.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
     }
-    final single = (raw['image'] ?? '').toString();
+    final fromUrlString = fromUrl?.toString().trim() ?? '';
+    if (fromUrlString.isNotEmpty) return [fromUrlString];
+    final single = (raw['image'] ?? '').toString().trim();
     return single.isEmpty ? const [] : [single];
   }
 
@@ -83,12 +85,13 @@ Map<String, dynamic> normalizeProperty(Map<String, dynamic> raw) {
   final video = videoUrl();
 
   out['id'] = firstOf(['id', 'itemID']);
-  out['name'] = firstOf(['name', 'title']);
+  out['name'] = firstOf(['name', 'title', 'propertyTitle']);
   out['title'] = out['name'];
   out['type'] = firstOf(['type', 'propertyType']);
   out['propertyType'] = out['type'];
   out['price'] = price();
-  out['location'] = (raw['location'] ?? raw['area'] ?? '').toString();
+  out['location'] =
+      (raw['location'] ?? raw['area'] ?? raw['propertyLocation'] ?? '').toString();
   out['subCounty'] = (raw['subCounty'] ?? '').toString();
   out['district'] = (raw['district'] ?? '').toString();
 

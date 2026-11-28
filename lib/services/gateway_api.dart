@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:hive/hive.dart';
 import 'package:zcanopy/config/api_config.dart';
+import 'package:zcanopy/services/broker_session.dart';
+import 'package:zcanopy/services/device_identity.dart';
 import 'package:zcanopy/services/endpoints.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 
@@ -41,13 +42,29 @@ class GatewayApi {
 
   // ==================== TRANSPORT ====================
 
+  bool _isBrokerPath(String path) {
+    return path.startsWith('/properties') ||
+        path.startsWith('/brokers') ||
+        path.startsWith('/web/broker') ||
+        path.startsWith('/broker/');
+  }
+
+  Future<Map<String, String>> _headers([Uri? uri]) async {
+    final headers = Map<String, String>.from(ApiConfig.headers);
+    headers['x-device-id'] = await DeviceIdentity.value();
+    if (uri != null && _isBrokerPath(uri.path) && BrokerSession.instance.isSignedIn) {
+      headers.addAll(BrokerSession.instance.headers);
+    }
+    return headers;
+  }
+
   Future<Map<String, dynamic>> _send(
     String method,
     Uri uri, {
     Object? body,
     bool retryOnUnauthorized = true,
   }) async {
-    final headers = Map<String, String>.from(ApiConfig.headers);
+    final headers = await _headers(uri);
     http.Response response;
 
     try {
@@ -66,7 +83,7 @@ class GatewayApi {
       throw ApiException(0, 'Network error: $e');
     }
 
-    if (response.statusCode == 401 && retryOnUnauthorized) {
+    if (response.statusCode == 401 && retryOnUnauthorized && !_isBrokerPath(uri.path)) {
       if (hasCustomerAccount) await _clearCustomerAccount();
       final fresh = await ensureCustomerSession(force: true);
       if (fresh != null) {
@@ -85,7 +102,7 @@ class GatewayApi {
   Future<Map<String, dynamic>> _put(Uri uri, {Object? body}) async {
     final response = await http.put(
       uri,
-      headers: ApiConfig.headers,
+      headers: await _headers(uri),
       body: body == null ? null : jsonEncode(body),
     ).timeout(const Duration(seconds: 45));
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -201,23 +218,6 @@ class GatewayApi {
 
   // ==================== SESSION ====================
 
-  /// The gateway rejects empty `deviceId` values (HTTP 500), so reuse a
-  /// persisted id and only generate one the first time it's needed.
-  String _deviceId() {
-    try {
-      final existing = _store.get('deviceId')?.toString();
-      if (existing != null && existing.isNotEmpty) return existing;
-    } catch (_) {}
-    final rand = Random.secure();
-    final suffix =
-        List.generate(16, (_) => rand.nextInt(16).toRadixString(16)).join();
-    final generated = 'zcanopy-${DateTime.now().millisecondsSinceEpoch}-$suffix';
-    try {
-      _store.put('deviceId', generated);
-    } catch (_) {}
-    return generated;
-  }
-
   Future<String?> ensureCustomerSession(
       {String deviceId = '', bool force = false}) async {
     if (!force) {
@@ -229,7 +229,7 @@ class GatewayApi {
       'POST',
       Endpoints.uri(Endpoints.customerSession),
       body: {
-        'deviceId': deviceId.isEmpty ? _deviceId() : deviceId,
+        'deviceId': deviceId.isEmpty ? await DeviceIdentity.value() : deviceId,
         'ttlSeconds': 604800,
       },
       retryOnUnauthorized: false,
@@ -296,6 +296,102 @@ class GatewayApi {
     } catch (_) {}
     await _store.delete('sessionID');
     await _store.delete('sessionUuid');
+  }
+
+  // ==================== BROKER AUTH ====================
+
+  Future<Map<String, dynamic>> registerBroker({
+    required String fullName,
+    required String email,
+    required String phoneNumber,
+    String? idFrontUrl,
+    String? idBackUrl,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerRegister),
+      body: {
+        'fullName': fullName.trim(),
+        'email': email.trim(),
+        'phoneNumber': phoneNumber.trim(),
+        if (idFrontUrl != null && idFrontUrl.isNotEmpty) 'idFrontUrl': idFrontUrl,
+        if (idBackUrl != null && idBackUrl.isNotEmpty) 'idBackUrl': idBackUrl,
+      },
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> sendBrokerOtp({
+    required String email,
+    required String phoneNumber,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerOtpSend),
+      body: {
+        'email': email.trim(),
+        'phoneNumber': phoneNumber.trim(),
+      },
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> verifyBrokerOtp({
+    required String email,
+    required String phoneNumber,
+    required String emailCode,
+    required String phoneCode,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerOtpVerify),
+      body: {
+        'email': email.trim(),
+        'phoneNumber': phoneNumber.trim(),
+        'emailCode': emailCode.trim(),
+        'phoneCode': phoneCode.trim(),
+      },
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> setupBroker({
+    required String brokerCode,
+    required String password,
+    required String brokerBrandName,
+    String? deviceId,
+  }) async {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerSetup),
+      body: {
+        'brokerCode': brokerCode.trim(),
+        'password': password,
+        'deviceId': deviceId ?? await DeviceIdentity.value(),
+        'brokerBrandName': brokerBrandName.trim(),
+      },
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> loginBroker({
+    required String email,
+    required String password,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerLogin),
+      body: {
+        'email': email.trim(),
+        'password': password,
+        'type': 'broker',
+      },
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> getBrokerMe() {
+    return _send('GET', Endpoints.uri(Endpoints.brokerMe));
   }
 
   // ==================== CUSTOMER AUTH ====================
@@ -831,6 +927,113 @@ class GatewayApi {
     return _send(
       'GET',
       Endpoints.uri('${Endpoints.bookingsByCode}/${Uri.encodeComponent(code)}'),
+    );
+  }
+
+  // ==================== WALLETS AND ESCROW ====================
+
+  Future<Map<String, dynamic>> getCustomerWallet() {
+    return _send('GET', Endpoints.uri(Endpoints.customerWallet));
+  }
+
+  Future<Map<String, dynamic>> getWebCustomerBookings({
+    int page = 1,
+    int limit = 20,
+  }) {
+    return _send('GET', Endpoints.uri(Endpoints.webCustomerBookings, {
+      'page': page,
+      'limit': limit,
+    }));
+  }
+
+  Future<Map<String, dynamic>> setBookingEscrow({
+    required String bookingCode,
+    int escrowDays = 1,
+    int escrowMinutes = 0,
+    bool escrowEnabled = true,
+    String? customerPhone,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.bookingEscrow(bookingCode)),
+      body: {
+        'escrowDays': escrowDays,
+        'escrowMinutes': escrowMinutes,
+        'escrowEnabled': escrowEnabled,
+        if (customerPhone != null && customerPhone.isNotEmpty)
+          'customerPhone': customerPhone,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> releaseBookingFunds({
+    required String bookingCode,
+    String? customerPhone,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.bookingRelease(bookingCode)),
+      body: {
+        if (customerPhone != null && customerPhone.isNotEmpty)
+          'customerPhone': customerPhone,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> getBrokerBookings({
+    int page = 1,
+    int limit = 50,
+  }) {
+    return _send('GET', Endpoints.uri(Endpoints.brokerBookings, {
+      'page': page,
+      'limit': limit,
+    }));
+  }
+
+  Future<Map<String, dynamic>> getBrokerWallet() {
+    return _send('GET', Endpoints.uri(Endpoints.brokerWallet));
+  }
+
+  Future<Map<String, dynamic>> getBrokerWalletTransactions({
+    int page = 1,
+    int limit = 20,
+  }) {
+    return _send('GET', Endpoints.uri(Endpoints.brokerWalletTransactions, {
+      'page': page,
+      'limit': limit,
+    }));
+  }
+
+  Future<Map<String, dynamic>> requestBrokerWithdrawalOtp({
+    String? verificationId,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerWithdrawOtp),
+      body: {
+        if (verificationId != null && verificationId.isNotEmpty)
+          'verificationId': verificationId,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> withdrawBrokerFunds({
+    required num amount,
+    required String phoneNumber,
+    required String provider,
+    String? payeeName,
+    String? otp,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.brokerWithdraw),
+      body: {
+        'amount': amount,
+        'phoneNumber': phoneNumber.trim(),
+        'provider': provider,
+        if (payeeName != null && payeeName.isNotEmpty) 'payeeName': payeeName,
+        if (otp != null && otp.isNotEmpty) 'otp': otp,
+      },
     );
   }
 
