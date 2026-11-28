@@ -30,6 +30,8 @@ class _ReelsPageState extends State<ReelsPage> {
   String _maxPrice = '';
   bool _showRecents = false;
   bool _loading = true;
+  bool _searching = false;
+  int _loadGeneration = 0;
   String? _error;
 
   _ReelsPageState() : _playbackEnabled = ValueNotifier<bool>(true);
@@ -63,11 +65,16 @@ class _ReelsPageState extends State<ReelsPage> {
     super.dispose();
   }
 
-  Future<void> _loadVideoTours() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _loadVideoTours({bool background = false}) async {
+    final generation = ++_loadGeneration;
+    if (background) {
+      setState(() => _searching = true);
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final hasFilters = _query.isNotEmpty ||
           _type != 'All' ||
@@ -92,16 +99,18 @@ class _ReelsPageState extends State<ReelsPage> {
           .map((e) => Map<String, dynamic>.from(e))
           .where(_hasVideo)
           .toList();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _tours = list;
         _loading = false;
+        _searching = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _error = 'Could not load video tours.';
         _loading = false;
+        _searching = false;
+        if (!background) _error = 'Could not load video tours.';
       });
     }
   }
@@ -141,7 +150,7 @@ class _ReelsPageState extends State<ReelsPage> {
         _query = value.trim();
         _showRecents = _query.isEmpty && _searchFocus.hasFocus;
       });
-      _loadVideoTours();
+      _loadVideoTours(background: true);
     });
   }
 
@@ -157,7 +166,7 @@ class _ReelsPageState extends State<ReelsPage> {
     _recents = SearchRecents.read(SearchRecents.videoKey);
     if (!mounted) return;
     setState(() {});
-    _loadVideoTours();
+    _loadVideoTours(background: true);
   }
 
   Future<void> _removeRecent(String term) async {
@@ -178,7 +187,7 @@ class _ReelsPageState extends State<ReelsPage> {
       _maxPrice = '';
       _showRecents = _searchFocus.hasFocus;
     });
-    _loadVideoTours();
+    _loadVideoTours(background: true);
   }
 
   bool _matchesLocation(Map<String, dynamic> property) {
@@ -264,7 +273,7 @@ class _ReelsPageState extends State<ReelsPage> {
             _minPrice = (filters['minPrice'] ?? '').toString();
             _maxPrice = (filters['maxPrice'] ?? '').toString();
           });
-          _loadVideoTours();
+          _loadVideoTours(background: true);
         },
       ),
     );
@@ -346,25 +355,25 @@ class _ReelsPageState extends State<ReelsPage> {
     if (_type != 'All') {
       addChip(_type, () {
         setState(() => _type = 'All');
-        _loadVideoTours();
+        _loadVideoTours(background: true);
       });
     }
     if (_location != 'All') {
       addChip(_location, () {
         setState(() => _location = 'All');
-        _loadVideoTours();
+        _loadVideoTours(background: true);
       });
     }
     if (_minPrice.isNotEmpty) {
       addChip('Min $_minPrice', () {
         setState(() => _minPrice = '');
-        _loadVideoTours();
+        _loadVideoTours(background: true);
       });
     }
     if (_maxPrice.isNotEmpty) {
       addChip('Max $_maxPrice', () {
         setState(() => _maxPrice = '');
-        _loadVideoTours();
+        _loadVideoTours(background: true);
       });
     }
 
@@ -432,6 +441,16 @@ class _ReelsPageState extends State<ReelsPage> {
                         icon: const Icon(Icons.close, color: Colors.white, size: 19, shadows: shadow),
                         visualDensity: VisualDensity.compact,
                       ),
+                    if (_searching)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    if (_searching) const SizedBox(width: 6),
                     IconButton(
                       onPressed: _openGuidedFilters,
                       tooltip: 'Guided search',
