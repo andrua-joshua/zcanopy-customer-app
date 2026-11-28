@@ -116,6 +116,44 @@ List<_Variant> _buildVariants(Map<String, dynamic> p) {
   return [v];
 }
 
+const Set<String> _paidBookingStatuses = {
+  'approved',
+  'accepted',
+  'confirmed',
+  'success',
+  'successful',
+  'paid',
+  'booked',
+  'completed',
+};
+
+bool _bookingHasPaid(Map<String, dynamic> booking) {
+  final status = (booking['status'] ??
+          booking['bookingStatus'] ??
+          booking['paymentStatus'] ??
+          booking['transactionStatus'] ??
+          booking['state'] ??
+          '')
+      .toString()
+      .toLowerCase()
+      .trim();
+  return _paidBookingStatuses.contains(status);
+}
+
+String? _bookingPropertyId(Map<String, dynamic> booking) {
+  final value = booking['propertyId'] ??
+      booking['property_id'] ??
+      booking['itemID'] ??
+      booking['houseId'] ??
+      booking['property'];
+  if (value is Map) {
+    final id = (value['id'] ?? value['propertyId'] ?? '').toString();
+    return id.isEmpty ? null : id;
+  }
+  final id = (value ?? '').toString();
+  return id.isEmpty ? null : id;
+}
+
 class PropertyDetailsPage extends StatefulWidget {
   final String itemID;
   final Map<String, dynamic>? property;
@@ -286,7 +324,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final prop = widget.property;
     if (prop != null) {
       _model = _PropData.fromMap(prop, widget: widget);
+      _revealContact = widget.revealContact || _paidAccessIds().contains(_model!.id);
       _loading = false;
+      _refreshAccessPayment();
     } else {
       _fetchRemote();
     }
@@ -303,6 +343,74 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   bool _isSaved(String id) {
     final list = database.get('savedProperties');
     return list is List && list.contains(id);
+  }
+
+  List<String> _paidAccessIds() {
+    final raw = database.get('propertyAccessPayments', defaultValue: <dynamic>[]);
+    if (raw is! List) return const <String>[];
+    return raw.map((e) => e.toString()).toList();
+  }
+
+  void _rememberPaidAccess(String propertyId) {
+    final ids = _paidAccessIds().toSet();
+    if (!ids.add(propertyId)) return;
+    database.put('propertyAccessPayments', ids.toList());
+  }
+
+  void _rememberBooking(_PropData model, String code) {
+    final raw = List<dynamic>.from(
+      database.get('userBookings', defaultValue: <dynamic>[]) as List,
+    );
+    final id = code.toString();
+    if (raw.any((e) =>
+        e is Map && (e['id'] ?? e['transactionCode'] ?? '').toString() == id)) {
+      return;
+    }
+    final image = model.media.isNotEmpty ? model.media.first.url : '';
+    raw.add({
+      'id': id,
+      'transactionCode': id,
+      'bookingCode': id,
+      'propertyId': model.id,
+      'property_id': model.id,
+      'houseName': model.title,
+      'propertyName': model.title,
+      'houseImg': image,
+      'imageUrl': image,
+      'date': DateTime.now().toIso8601String(),
+      'amount': formatUgx(model.bookingFee),
+      'status': 'Pending',
+      'reason': 'property_access',
+    });
+    database.put('userBookings', raw);
+  }
+
+  Future<void> _refreshAccessPayment() async {
+    final model = _model;
+    if (model == null) return;
+    if (_paidAccessIds().contains(model.id)) {
+      if (mounted && !_revealContact) {
+        setState(() => _revealContact = true);
+      }
+      return;
+    }
+    try {
+      final data = await GatewayApi().getCustomerBookings(page: 1, limit: 50);
+      final raw = data['bookings'] ?? data['data'];
+      if (raw is! List) return;
+      final paid = raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .any((booking) =>
+              _bookingPropertyId(booking) == model.id &&
+              _bookingHasPaid(booking));
+      if (paid) {
+        _rememberPaidAccess(model.id);
+        if (mounted && !_revealContact) {
+          setState(() => _revealContact = true);
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _toggleSave() async {
@@ -361,9 +469,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       if (data.isNotEmpty && data['id'] != null && mounted) {
         setState(() {
           _model = _PropData.fromMap(normalizeProperty(data), widget: widget);
+          _revealContact = widget.revealContact ||
+              _paidAccessIds().contains(_model!.id);
           _loading = false;
           _loadFailed = false;
         });
+        _refreshAccessPayment();
         return;
       }
       if (mounted) {
@@ -486,6 +597,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           final code = result['bookingCode'] ??
               result['booking_code'] ??
               result['accessCode'];
+          _rememberPaidAccess(model.id);
+          _rememberBooking(model, (code ?? '').toString());
           if (!mounted) return;
           setState(() => _revealContact = true);
           if (code != null && code.toString().isNotEmpty) {
@@ -525,7 +638,14 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: _DetailsLoader());
+      return const Scaffold(
+        body: SafeArea(
+          left: false,
+          right: false,
+          bottom: false,
+          child: _DetailsLoader(),
+        ),
+      );
     }
     if (_model == null) {
       return Scaffold(
@@ -564,8 +684,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).brightness==Brightness.dark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
-      body: CustomScrollView(
-        slivers: [
+      body: SafeArea(
+        left: false,
+        right: false,
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
           _HeroSliver(
             media: model.media,
             controller: _pageController,
@@ -620,8 +744,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               currentType: model.type,
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        ],
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+        ),
       ),
       bottomNavigationBar: _BookingBar(
         amount: formatUgx(model.bookingFee),
@@ -658,35 +783,29 @@ class _HeroSliver extends StatelessWidget {
     final count = media.length;
    
     return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: AspectRatio(
-                aspectRatio: 4 / 3.4,
-                child: GestureDetector(
-                  onTap: () => onOpenAt(activePage),
-                  child: PageView.builder(
-                    controller: controller,
-                    itemCount: count,
-                    onPageChanged: onPageChanged,
-                    itemBuilder: (context, i) {
-                      final m = media[i];
-                      return m.type == _MediaType.image ? _HeroImageSlide(url: m.url) : _VideoCoverSlide(url: m.url);
-                    },
-                  ),
-                ),
+      child: Stack(
+        children: [
+          AspectRatio(
+            aspectRatio: 4 / 3.4,
+            child: GestureDetector(
+              onTap: () => onOpenAt(activePage),
+              child: PageView.builder(
+                controller: controller,
+                itemCount: count,
+                onPageChanged: onPageChanged,
+                itemBuilder: (context, i) {
+                  final m = media[i];
+                  return m.type == _MediaType.image ? _HeroImageSlide(url: m.url) : _VideoCoverSlide(url: m.url);
+                },
               ),
             ),
-            Positioned(top: 12, left: 12, child: _RoundIconButton(icon: Icons.arrow_back, onTap: () => Navigator.maybePop(context))),
-            Positioned(top: 12, right: 12, child: Row(children: [
-              _RoundIconButton(icon: Icons.ios_share_outlined, onTap: onShare),
-            ])),
-            Positioned(bottom: 16, right: 16, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xB31E1B16), borderRadius: BorderRadius.circular(999)), child: Text('${activePage + 1} / $count', style: const TextStyle(color: Color(0xFFFFFDF8), fontSize: 11, fontWeight: FontWeight.w500)))),
-          ],
-        ),
+          ),
+          Positioned(top: 12, left: 12, child: _RoundIconButton(icon: Icons.arrow_back, onTap: () => Navigator.maybePop(context))),
+          Positioned(top: 12, right: 12, child: Row(children: [
+            _RoundIconButton(icon: Icons.ios_share_outlined, onTap: onShare),
+          ])),
+          Positioned(bottom: 16, right: 16, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xB31E1B16), borderRadius: BorderRadius.circular(999)), child: Text('${activePage + 1} / $count', style: const TextStyle(color: Color(0xFFFFFDF8), fontSize: 11, fontWeight: FontWeight.w500)))),
+        ],
       ),
     );
   }
@@ -1433,39 +1552,65 @@ class _BrokerCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onWhatsApp,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF128C7E),
-                      side: const BorderSide(color: Color(0xFF128C7E)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+            if (revealContact)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onWhatsApp,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF128C7E),
+                        side: const BorderSide(color: Color(0xFF128C7E)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chat_outlined, size: 18),
+                      label: const Text('WhatsApp'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onCall,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _primary,
+                        side: const BorderSide(color: _primary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.phone_outlined, size: 18),
+                      label: const Text('Call'),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: context.appChampagne,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: context.appLine),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline,
+                        size: 16, color: context.appGoldDeep),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Pay the tour fee to reveal broker contact',
+                        style:
+                            TextStyle(color: muted, fontSize: 12, height: 1.4),
                       ),
                     ),
-                    icon: const Icon(Icons.chat_outlined, size: 18),
-                    label: const Text('WhatsApp'),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onCall,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _primary,
-                      side: const BorderSide(color: _primary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.phone_outlined, size: 18),
-                    label: const Text('Call'),
-                  ),
-                ),
-              ],
-            ),
+              ),
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,

@@ -44,6 +44,11 @@ void main() {
   });
 
   testWidgets('property details page renders all sections', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 3000));
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+    });
+
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -55,20 +60,28 @@ void main() {
 
     expect(find.text('Bungalow in Ntinda', skipOffstage: false), findsOneWidget);
     expect(find.text('Available', skipOffstage: false), findsWidgets);
-    expect(find.textContaining('250,000,000', skipOffstage: false),
-        findsWidgets);
+    expect(
+      find.textContaining('250,000,000',
+          skipOffstage: false, findRichText: true),
+      findsWidgets,
+    );
     expect(find.text('House', skipOffstage: false), findsOneWidget);
     expect(find.textContaining('Beds', skipOffstage: false), findsOneWidget);
     expect(find.textContaining('Bath', skipOffstage: false), findsOneWidget);
     expect(find.text('Mutaasa Brokers', skipOffstage: false), findsWidgets);
-    expect(find.textContaining('WhatsApp', skipOffstage: false),
-        findsWidgets);
+    expect(find.textContaining('WhatsApp', skipOffstage: false), findsNothing);
+    expect(find.textContaining('Call', skipOffstage: false), findsNothing);
+    expect(
+      find.textContaining('Pay the tour fee', skipOffstage: false),
+      findsOneWidget,
+    );
     expect(find.text('Open in Google Maps', skipOffstage: false),
         findsOneWidget);
-    expect(find.text('Reviews & Comments', skipOffstage: false),
-        findsOneWidget);
-    expect(find.text('Book tour', skipOffstage: false), findsOneWidget);
-    expect(find.text('Booking fee', skipOffstage: false), findsOneWidget);
+    final reviews = find.text('Reviews', skipOffstage: false);
+    expect(reviews, findsOneWidget);
+    final reviewsTopBeforeScroll = tester.getRect(reviews).top;
+    expect(find.text('Book a tour', skipOffstage: false), findsOneWidget);
+    expect(find.text('Tour booking fee', skipOffstage: false), findsOneWidget);
     expect(find.text('UGX 20,000', skipOffstage: false), findsOneWidget);
     // Similar properties come from the live gateway; tests have no network,
     // so the section stays hidden instead of falling back to sample data.
@@ -79,15 +92,46 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(reviews, findsOneWidget);
+    expect(tester.getRect(reviews).top, lessThan(reviewsTopBeforeScroll));
+  });
+
+  testWidgets('broker contact is revealed after the tour fee is paid',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PropertyDetailsPage(
+          property: sampleProperty(),
+          revealContact: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('WhatsApp', skipOffstage: false), findsOneWidget);
+    expect(find.text('Call', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('Pay the tour fee', skipOffstage: false),
+        findsNothing);
+  });
+
+  testWidgets('hero image spans the full width inside a safe area',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PropertyDetailsPage(property: sampleProperty()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final heroFinder = find.byType(PageView);
     expect(
-      find.text('Reviews & Comments', skipOffstage: false),
+      find.ancestor(of: heroFinder, matching: find.byType(SafeArea)),
       findsOneWidget,
     );
-    expect(
-      tester
-          .getRect(find.text('Reviews & Comments', skipOffstage: false))
-          .top,
-      lessThan(600),
-    );
+    expect(tester.getRect(heroFinder).width, 800);
   });
 }

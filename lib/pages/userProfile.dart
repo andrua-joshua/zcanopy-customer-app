@@ -4,6 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/editProfile.dart';
 import 'package:zcanopy/pages/help.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
+import 'package:zcanopy/pages/my_bookings.dart';
 import 'package:zcanopy/pages/settings.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
@@ -192,6 +193,7 @@ class _ProfilePageState extends State<ProfilePage> {
           Text(signedIn ? 'Account' : 'App', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
           const SizedBox(height: 12),
           Container(decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Column(children: [
+            if (signedIn) _menuRow(Icons.calendar_today_outlined, 'My bookings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyBookingsPage())), showBorder: true),
             if (signedIn) _menuRow(Icons.settings_outlined, 'Settings', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())), showBorder: true),
             _menuRow(Icons.help_outline_rounded, 'Help centre', muted, ink, line, () => Navigator.push(context, MaterialPageRoute(builder: (_) => HelpCenterPage())), showBorder: false),
           ])),
