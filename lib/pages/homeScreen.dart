@@ -16,10 +16,10 @@ import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/pages/notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/pages/sell.dart';
 import 'package:zcanopy/pages/session.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
+import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -779,98 +779,14 @@ class _HomePageState extends State<HomeScreen> {
   }
 
   Widget _buildPropertyCard(Map<String, dynamic> property, {EdgeInsetsGeometry? margin}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
-    final muted = isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
-    final paper = isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
-    final line = isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
-    final sageSoft = isDark ? const Color(0xFF1C2A23) : const Color(0xFFEAF1EC);
-    final sage = isDark ? const Color(0xFF89B095) : const Color(0xFF5E7A66);
-    final goldDeep = isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
-    final champagne = isDark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
-
-    final hasVideo = property['video'] != null && property['video'].toString().isNotEmpty;
-    final booked = property['status']?.toString().toLowerCase() == 'booked';
-    final area = (property['subCounty']?.toString().isNotEmpty == true ? property['subCounty'] : property['location'])?.toString() ?? '';
-    final beds = property['bedrooms'] ?? property['beds'] ?? 2;
-    final baths = property['bathrooms'] ?? property['baths'] ?? 2;
-    final broker = property['brokerName']?.toString() ?? 'Broker';
-
-    void openDetails() => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: property)));
-
-    return GestureDetector(
-      onTap: openDetails,
-      child: Padding(
-        padding: margin ?? const EdgeInsets.only(bottom: 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Stack(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Image.network(
-                  property['image']?.toString() ?? '',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(color: champagne, child: Icon(Icons.home_outlined, color: muted, size: 40)),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 12, right: 12,
-              child: GestureDetector(
-                onTap: () => _toggleSaveProperty(property),
-                child: Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(color: paper.withValues(alpha: 0.92), shape: BoxShape.circle),
-                  child: Icon(_isSaved(property['id']) ? Icons.bookmark : Icons.bookmark_border, size: 18, color: ink),
-                ),
-              ),
-            ),
-            if (hasVideo)
-              Positioned(
-                bottom: 12, left: 12,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
-                  decoration: BoxDecoration(color: const Color(0xCC1E1B16), borderRadius: BorderRadius.circular(999)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(width: 20, height: 20, decoration: const BoxDecoration(color: Color(0xFFFFFDF8), shape: BoxShape.circle), child: const Icon(Icons.play_arrow_rounded, size: 14, color: Color(0xFF1E1B16))),
-                    const SizedBox(width: 6),
-                    const Text('Video tour', style: TextStyle(color: Color(0xFFFFFDF8), fontSize: 11, fontWeight: FontWeight.w500)),
-                  ]),
-                ),
-              ),
-          ]),
-          const SizedBox(height: 14),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(property['name']?.toString() ?? 'Property', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Icon(Icons.location_on_outlined, size: 14, color: muted),
-                Text(area, style: TextStyle(color: muted, fontSize: 13)),
-                Text('•', style: TextStyle(color: line)),
-                Text('$beds bd · $baths ba', style: TextStyle(color: muted, fontSize: 13)),
-                Text('•', style: TextStyle(color: line)),
-                Text(broker, style: TextStyle(color: muted, fontSize: 13)),
-              ]),
-            ])),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: booked ? champagne : sageSoft, borderRadius: BorderRadius.circular(999)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(width: 6, height: 6, decoration: BoxDecoration(color: booked ? goldDeep : sage, shape: BoxShape.circle)),
-                const SizedBox(width: 6),
-                Text(booked ? 'Booked' : 'Available', style: TextStyle(color: booked ? goldDeep : sage, fontSize: 11, fontWeight: FontWeight.w500)),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          RichText(text: TextSpan(style: GoogleFonts.playfairDisplay(color: ink, fontSize: 22, fontWeight: FontWeight.w600), children: [
-            TextSpan(text: formatUgx(property['price'])),
-            TextSpan(text: ' / mo', style: GoogleFonts.manrope(color: muted, fontSize: 13, fontWeight: FontWeight.w400)),
-          ])),
-        ]),
+    return PropertyListingCard(
+      property: property,
+      margin: margin ?? const EdgeInsets.only(bottom: 24),
+      isSaved: _isSaved,
+      onToggleSave: (id) => _toggleSaveProperty(property),
+      onOpen: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: property)),
       ),
     );
   }

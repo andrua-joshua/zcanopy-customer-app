@@ -25,6 +25,8 @@ class _ExplorePageState extends State<ExplorePage> {
   List<String> _recents = const <String>[];
   bool _showSearchRecents = false;
   String _category = 'All';
+  String _listingKind = 'All';
+  bool _hasVideoTour = false;
   String _query = '';
   String _location = 'All';
   String _minPrice = '';
@@ -154,6 +156,8 @@ class _ExplorePageState extends State<ExplorePage> {
       final res = await _api.searchProperties(
         query: _query.isEmpty ? null : _query,
         propertyType: _category == 'All' ? null : _category,
+        listingKind: _listingKind == 'All' ? null : _listingKind,
+        hasVideoTour: _hasVideoTour,
         location: _location == 'All' ? null : _location,
         subCounty: _location == 'All' ? null : _location,
         minPrice: minP,
@@ -271,6 +275,8 @@ class _ExplorePageState extends State<ExplorePage> {
       builder: (_) => FilterWizard(
         initialFilters: {
           'type': _category,
+          'listingKind': _listingKind,
+          'hasVideoTour': _hasVideoTour,
           'location': _location,
           'minPrice': _minPrice,
           'maxPrice': _maxPrice,
@@ -278,6 +284,8 @@ class _ExplorePageState extends State<ExplorePage> {
         onComplete: (filters) {
           setState(() {
             _category = (filters['type'] ?? 'All').toString();
+            _listingKind = (filters['listingKind'] ?? 'All').toString();
+            _hasVideoTour = filters['hasVideoTour'] == true;
             _location = (filters['location'] ?? 'All').toString();
             _minPrice = (filters['minPrice'] ?? '').toString();
             _maxPrice = (filters['maxPrice'] ?? '').toString();

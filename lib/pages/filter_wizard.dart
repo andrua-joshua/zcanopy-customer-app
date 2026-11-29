@@ -20,6 +20,8 @@ class _FilterWizardState extends State<FilterWizard>
     super.initState();
     final initial = widget.initialFilters ?? const <String, dynamic>{};
     _selectedType = (initial['type'] ?? _selectedType).toString();
+    _listingKind = (initial['listingKind'] ?? _listingKind).toString();
+    _hasVideoTour = initial['hasVideoTour'] == true;
     _minPrice = (initial['minPrice'] ?? _minPrice).toString();
     _maxPrice = (initial['maxPrice'] ?? _maxPrice).toString();
     _selectedLocation = (initial['location'] ?? _selectedLocation).toString();
@@ -45,6 +47,8 @@ class _FilterWizardState extends State<FilterWizard>
 
   // Filter State
   String _selectedType = 'All';
+  String _listingKind = 'All';
+  bool _hasVideoTour = false;
   String _minPrice = '';
   String _maxPrice = '';
   String _selectedLocation = 'All';
@@ -118,6 +122,8 @@ class _FilterWizardState extends State<FilterWizard>
   void _applyFilters() {
     widget.onComplete({
       'type': _selectedType,
+      'listingKind': _listingKind,
+      'hasVideoTour': _hasVideoTour,
       'minPrice': _minPrice,
       'maxPrice': _maxPrice,
       'location': _selectedLocation,
@@ -282,7 +288,29 @@ class _FilterWizardState extends State<FilterWizard>
           'Select the property type you are looking for',
           style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final kind in ['All', 'rent', 'sale'])
+              FilterChip(
+                label: Text(kind == 'All'
+                    ? 'All'
+                    : kind == 'rent'
+                        ? 'Rent'
+                        : 'Sale'),
+                selected: _listingKind == kind,
+                onSelected: (_) => setState(() => _listingKind = kind),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FilterChip(
+          label: const Text('Video tour only'),
+          selected: _hasVideoTour,
+          onSelected: (value) => setState(() => _hasVideoTour = value),
+        ),
+        const SizedBox(height: 16),
         Expanded(
           child: GridView.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

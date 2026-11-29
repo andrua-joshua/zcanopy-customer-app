@@ -47,7 +47,7 @@ class BrokerSession {
     };
   }
 
-  Future<void> applyLogin(Map<String, dynamic> data, {String? email, String? phoneNumber}) async {
+  Future<void> applyLogin(Map<String, dynamic> data, {String? email, String? phoneNumber, String? brokerBrandName}) async {
     final token = (data['accessToken'] ?? data['token'])?.toString();
     final code = (data['brokerCode'] ?? data['broker_code'])?.toString();
     final mail = email ?? data['email']?.toString();
@@ -71,6 +71,13 @@ class BrokerSession {
     }
     if (phone != null && phone.isNotEmpty) {
       await _store.put('brokerPhone', phone);
+    }
+    final broker = data['broker'];
+    final brand = brokerBrandName ??
+        data['brokerBrandName']?.toString() ??
+        (broker is Map ? broker['brokerBrandName']?.toString() : null);
+    if (brand != null && brand.isNotEmpty) {
+      await _store.put('brokerBrandName', brand);
     }
     if (username != null && username.isNotEmpty) {
       await _store.put('brokerUsername', username);

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:zcanopy/utils/currency.dart';
 
 /// Shared property listing card — same format used across the Home and
-/// Explorer screens. Renders the hero image, status chip, save bookmark,
-/// optional video-tour overlay, price and location.
+/// broker screens. Renders the hero image, save bookmark, optional video-tour
+/// overlay, availability, price, location and broker details.
 class PropertyListingCard extends StatelessWidget {
   final Map<String, dynamic> property;
   final bool Function(String id)? isSaved;
@@ -11,7 +12,6 @@ class PropertyListingCard extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback? onPlayVideo;
   final EdgeInsetsGeometry? margin;
-  final double imageHeight;
 
   const PropertyListingCard({
     super.key,
@@ -21,232 +21,242 @@ class PropertyListingCard extends StatelessWidget {
     this.onOpen,
     this.onPlayVideo,
     this.margin,
-    this.imageHeight = 200,
   });
-
-  static const _brown = Color.fromARGB(255, 169, 97, 14);
 
   String get _imageUrl {
     final images = property['images'];
     if (images is List && images.isNotEmpty) {
       return images.first.toString();
     }
-    final single = property['image'];
-    if (single != null && single.toString().isNotEmpty) {
-      return single.toString();
+    final imageUrl = property['imageUrl'];
+    if (imageUrl is List && imageUrl.isNotEmpty) {
+      return imageUrl.first.toString();
     }
-    return '';
-  }
-
-  String get _location {
-    final sub = property['subCounty']?.toString() ?? '';
-    final dist = property['district']?.toString() ?? '';
-    if (sub.isNotEmpty && dist.isNotEmpty) return '$sub, $dist';
-    final loc = property['location']?.toString() ?? '';
-    return loc.isNotEmpty ? loc : '';
+    if (imageUrl != null && imageUrl.toString().isNotEmpty) {
+      return imageUrl.toString();
+    }
+    final single = property['image'] ?? property['mainImage'];
+    return single?.toString() ?? '';
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? const Color(0xFF2A2A2A) : Colors.white;
-    final status = property['status']?.toString() ?? 'Available';
-    final available = !status.toLowerCase().contains('book');
+    final ink = isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final paper = isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
+    final line = isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
+    final sageSoft = isDark ? const Color(0xFF1C2A23) : const Color(0xFFEAF1EC);
+    final sage = isDark ? const Color(0xFF89B095) : const Color(0xFF5E7A66);
+    final goldDeep = isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
+    final champagne = isDark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
+
     final hasVideo = property['video'] != null &&
         property['video'].toString().isNotEmpty;
-    final id = property['id']?.toString();
-    final saved = (id != null && isSaved != null) ? isSaved!(id) : false;
-
-    void openDetails() => onOpen?.call();
+    final booked = property['status']?.toString().toLowerCase() == 'booked';
+    final area = (property['subCounty']?.toString().isNotEmpty == true
+            ? property['subCounty']
+            : property['location'])
+        ?.toString() ?? '';
+    final beds = property['bedrooms'] ?? property['beds'];
+    final baths = property['bathrooms'] ?? property['baths'];
+    final specs = <String>[
+      if (beds != null) '${beds.toString()} bd',
+      if (baths != null) '${baths.toString()} ba',
+    ].join(' · ');
+    final broker = property['brokerName']?.toString() ?? 'Broker';
+    final id = property['id']?.toString() ?? '';
 
     return GestureDetector(
-      onTap: onOpen == null ? null : openDetails,
-      child: Card(
-        color: cardColor,
-        margin: margin ?? const EdgeInsets.only(bottom: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        clipBehavior: Clip.antiAlias,
-        elevation: 0,
-        shadowColor: Colors.black.withValues(alpha: 0.08),
+      onTap: onOpen,
+      child: Padding(
+        padding: margin ?? const EdgeInsets.only(bottom: 24),
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              GestureDetector(
-                onTap: openDetails,
-                child: _imageUrl.isEmpty
-                    ? Container(
-                        height: imageHeight,
-                        width: double.infinity,
-                        color: Colors.grey.shade200,
-                        child: const Center(
-                          child: Icon(Icons.home_outlined,
-                              size: 40, color: Colors.grey),
-                        ),
-                      )
-                    : Image.network(
-                        _imageUrl,
-                        height: imageHeight,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          height: imageHeight,
-                          color: Colors.grey.shade200,
-                          child: const Center(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: _imageUrl.isEmpty
+                        ? Container(
+                            color: champagne,
                             child: Icon(Icons.home_outlined,
-                                size: 40, color: Colors.grey),
+                                color: muted, size: 40),
+                          )
+                        : Image.network(
+                            _imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: champagne,
+                              child: Icon(Icons.home_outlined,
+                                  color: muted, size: 40),
+                            ),
                           ),
-                        ),
-                      ),
-              ),
-              Container(
-                height: imageHeight,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black26],
                   ),
                 ),
-              ),
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: available ? Colors.green : Colors.red,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    status,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-              if (id != null && onToggleSave != null)
                 Positioned(
-                  top: 10,
-                  left: 10,
+                  top: 12,
+                  right: 12,
                   child: GestureDetector(
-                    onTap: () => onToggleSave!(id),
+                    onTap: id.isEmpty ? null : () => onToggleSave?.call(id),
                     child: Container(
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
+                        color: paper.withValues(alpha: 0.92),
                         shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.9),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                       child: Icon(
-                        saved ? Icons.bookmark : Icons.bookmark_border,
-                        color: saved ? _brown : Colors.grey.shade600,
-                        size: 20,
+                        id.isNotEmpty && (isSaved?.call(id) ?? false)
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
+                        size: 18,
+                        color: ink,
                       ),
                     ),
                   ),
                 ),
-              if (hasVideo && onPlayVideo != null)
-                Positioned(
-                  bottom: 10,
-                  right: 10,
-                  child: GestureDetector(
-                    onTap: onPlayVideo,
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Icon(Icons.play_circle_fill,
-                          color: Colors.white, size: 24),
-                    ),
+                if (hasVideo)
+                  Positioned(
+                    bottom: 12,
+                    left: 12,
+                    child: onPlayVideo != null
+                        ? GestureDetector(
+                            onTap: onPlayVideo,
+                            child: _videoPill(),
+                          )
+                        : _videoPill(),
                   ),
-                ),
-              if (hasVideo && onPlayVideo == null)
-                const Positioned(
-                  bottom: 10,
-                  right: 10,
-                  child: Icon(Icons.play_circle_fill,
-                      color: Colors.white, size: 30),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  property['name'],
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  formatUgx(property['price']),
-                  style: const TextStyle(
-                    color: _brown,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined,
-                        size: 14, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        _location,
-                        style:
-                            TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        property['name']?.toString() ?? 'Property',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 14, color: Color(0xFF6B6457)),
+                          if (area.isNotEmpty)
+                            Text(area,
+                                style: TextStyle(color: muted, fontSize: 13)),
+                          if (area.isNotEmpty && specs.isNotEmpty)
+                            Text('•', style: TextStyle(color: line)),
+                          if (specs.isNotEmpty)
+                            Text(specs,
+                                style: TextStyle(color: muted, fontSize: 13)),
+                          if ((area.isNotEmpty || specs.isNotEmpty) &&
+                              broker.isNotEmpty)
+                            Text('•', style: TextStyle(color: line)),
+                          if (broker.isNotEmpty)
+                            Text(broker,
+                                style: TextStyle(color: muted, fontSize: 13)),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(width: 8),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _brown.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    color: booked ? champagne : sageSoft,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text(
-                    property['brokerName']?.toString() ?? 'Broker',
-                    style: const TextStyle(
-                      color: _brown,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: booked ? goldDeep : sage,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        booked ? 'Booked' : 'Available',
+                        style: TextStyle(
+                            color: booked ? goldDeep : sage,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.playfairDisplay(
+                    color: ink, fontSize: 22, fontWeight: FontWeight.w600),
+                children: [
+                  TextSpan(text: formatUgx(property['price'])),
+                  TextSpan(
+                    text: ' / mo',
+                    style: GoogleFonts.manrope(
+                        color: muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _videoPill() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xCC1E1B16),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFFDF8),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.play_arrow_rounded,
+                size: 14, color: Color(0xFF1E1B16)),
+          ),
+          SizedBox(width: 6),
+          Text('Video tour',
+              style: TextStyle(
+                  color: Color(0xFFFFFDF8),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500)),
+        ],
       ),
     );
   }

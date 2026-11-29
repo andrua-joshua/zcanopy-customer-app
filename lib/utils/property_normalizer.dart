@@ -4,6 +4,12 @@ const List<String> kKnownPropertyKeys = [
   'title',
   'type',
   'propertyType',
+  'listingKind',
+  'bedrooms',
+  'bathrooms',
+  'measurement',
+  'areaSqm',
+  'hasVideoTour',
   'price',
   'amount',
   'location',
@@ -71,6 +77,20 @@ Map<String, dynamic> normalizeProperty(Map<String, dynamic> raw) {
     return num.tryParse(direct?.toString() ?? '') ?? 0;
   }
 
+  String listingKind() {
+    final value = (raw['listingKind'] ?? raw['operation'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    if (const {'sale', 'buy', 'sell', 'forsale', 'for sale'}.contains(value)) {
+      return 'sale';
+    }
+    if (const {'rent', 'rental', 'forrent', 'for rent'}.contains(value)) {
+      return 'rent';
+    }
+    return '';
+  }
+
   String firstOf(List<dynamic> keys) {
     for (final key in keys) {
       final value = raw[key];
@@ -89,6 +109,13 @@ Map<String, dynamic> normalizeProperty(Map<String, dynamic> raw) {
   out['title'] = out['name'];
   out['type'] = firstOf(['type', 'propertyType']);
   out['propertyType'] = out['type'];
+  final kind = listingKind();
+  if (kind.isNotEmpty) out['listingKind'] = kind;
+  if (raw['bedrooms'] != null) out['bedrooms'] = raw['bedrooms'];
+  if (raw['bathrooms'] != null) out['bathrooms'] = raw['bathrooms'];
+  if (raw['measurement'] != null) out['measurement'] = raw['measurement'];
+  if (raw['areaSqm'] != null) out['areaSqm'] = raw['areaSqm'];
+  out['hasVideoTour'] = raw['hasVideoTour'] == true || (video?.isNotEmpty ?? false);
   out['price'] = price();
   out['location'] =
       (raw['location'] ?? raw['area'] ?? raw['propertyLocation'] ?? '').toString();

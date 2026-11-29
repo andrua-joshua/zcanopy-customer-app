@@ -283,6 +283,11 @@ class _PropertiesPageState extends State<PropertiesPage> {
     final TextEditingController nameCtrl = TextEditingController();
     final TextEditingController descriptionCtrl = TextEditingController();
     final TextEditingController priceCtrl = TextEditingController();
+    final TextEditingController bedroomsCtrl = TextEditingController();
+    final TextEditingController bathroomsCtrl = TextEditingController();
+    final TextEditingController measurementCtrl = TextEditingController();
+    final TextEditingController areaSqmCtrl = TextEditingController();
+    String listingKind = 'rent';
     List<String> selectedImages = [];
     String? selectedVideo;
     int selectedVideoSizeMB = 0;
@@ -700,6 +705,83 @@ class _PropertiesPageState extends State<PropertiesPage> {
                                   : 'Enter a description',
                             ),
 
+                            const SizedBox(height: 15),
+                            DropdownButtonFormField<String>(
+                              initialValue: listingKind,
+                              decoration: const InputDecoration(
+                                labelText: 'Listing type',
+                                labelStyle: TextStyle(color: Colors.white),
+                                border: OutlineInputBorder(
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(12)),
+                                ),
+                              ),
+                              dropdownColor: Colors.black,
+                              style: const TextStyle(color: Colors.white),
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 'rent', child: Text('For rent')),
+                                DropdownMenuItem(
+                                    value: 'sale', child: Text('For sale')),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setDialogState(() => listingKind = value);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 15),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: bedroomsCtrl,
+                                    style: const TextStyle(color: Colors.white),
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Bedrooms',
+                                      labelStyle: TextStyle(color: Colors.white),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: bathroomsCtrl,
+                                    style: const TextStyle(color: Colors.white),
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Bathrooms',
+                                      labelStyle: TextStyle(color: Colors.white),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 15),
+                            TextFormField(
+                              controller: measurementCtrl,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: const InputDecoration(
+                                labelText: 'Measurement (optional)',
+                                labelStyle: TextStyle(color: Colors.white),
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 15),
+                            TextFormField(
+                              controller: areaSqmCtrl,
+                              style: const TextStyle(color: Colors.white),
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Area in square metres (optional)',
+                                labelStyle: TextStyle(color: Colors.white),
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+
                             if (selectedImages.isNotEmpty)
                               const SizedBox(height: 15),
                             if (selectedImages.isNotEmpty)
@@ -886,6 +968,11 @@ class _PropertiesPageState extends State<PropertiesPage> {
                             "title": nameCtrl.text,
                             "description": descriptionCtrl.text,
                             "propertyType": "Bungalow",
+                            "listingKind": listingKind,
+                            "bedrooms": int.tryParse(bedroomsCtrl.text.trim()),
+                            "bathrooms": int.tryParse(bathroomsCtrl.text.trim()),
+                            "measurement": measurementCtrl.text.trim(),
+                            "areaSqm": double.tryParse(areaSqmCtrl.text.trim()),
                             "location": locationName,
                             "price": num.tryParse(priceCtrl.text.trim()) ?? 0,
                             "lat": lat,
@@ -1091,6 +1178,11 @@ class _PropertiesPageState extends State<PropertiesPage> {
         title: payload['title']?.toString() ?? '',
         description: payload['description']?.toString() ?? '',
         propertyType: payload['propertyType']?.toString() ?? 'Bungalow',
+        listingKind: payload['listingKind']?.toString() ?? 'rent',
+        bedrooms: payload['bedrooms'] as int?,
+        bathrooms: payload['bathrooms'] as int?,
+        measurement: payload['measurement']?.toString(),
+        areaSqm: payload['areaSqm'] as double?,
         location: payload['location']?.toString() ?? '',
         price: num.tryParse(payload['price']?.toString() ?? '') ?? 0,
         imageUrl: List<String>.from(payload['imageUrl'] ?? []),

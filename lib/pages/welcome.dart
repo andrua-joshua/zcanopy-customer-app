@@ -211,7 +211,7 @@ class _WelcomeStep extends StatelessWidget {
                   offset: const Offset(0, 0.04),
                   child: OnboardingFloating(
                     child: OnboardingImageFrame(
-                      asset: 'assets/welcome2.png',
+                      asset: 'assets/1.jpeg',
                       borderRadius: 32,
                       topLeft: const OnboardingStatusPill(
                         icon: Icons.location_on_outlined,
@@ -292,7 +292,7 @@ class _IntroSlide {
 
 const List<_IntroSlide> _introSlides = [
   _IntroSlide(
-    image: 'assets/welcome2.png',
+    image: 'assets/2.jpeg',
     title: 'Find homes in the\nneighbourhoods you love',
     body:
         'Filter by location, price and property type, then see new listings '
@@ -301,7 +301,7 @@ const List<_IntroSlide> _introSlides = [
     chipIcon: Icons.location_on_outlined,
   ),
   _IntroSlide(
-    image: 'assets/info2.jpg',
+    image: 'assets/3.jpeg',
     title: 'Tour from your sofa,\nvisit when it matters',
     body:
         'Walk through real video tours, then book an in-person viewing when '
@@ -310,7 +310,7 @@ const List<_IntroSlide> _introSlides = [
     chipIcon: Icons.play_circle_outline,
   ),
   _IntroSlide(
-    image: 'assets/map2.jpg',
+    image: 'assets/4.jpeg',
     title: 'Book with confidence,\nevery step of the way',
     body:
         'Reserve securely with a booking fee held in escrow until you have '
@@ -903,7 +903,7 @@ class _AllSetStep extends StatelessWidget {
                   children: [
                     OnboardingReveal(
                       child: OnboardingImageFrame(
-                        asset: 'assets/info2.jpg',
+                        asset: 'assets/5.jpeg',
                         borderRadius: 32,
                         imageAlignment: Alignment.center,
                       ),

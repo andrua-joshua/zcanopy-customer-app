@@ -77,9 +77,14 @@ _Variant _variantFrom(Map<String, dynamic> m,
       .trim();
   var beds = (m['beds'] ?? m['bedrooms']).toString();
   var baths = (m['baths'] ?? m['bathrooms']).toString();
-  var area = (m['area'] ?? m['size'] ?? m['sqft']).toString();
-  if (beds.isEmpty || beds == 'null') beds = '2';
-  if (baths.isEmpty || baths == 'null') baths = '2';
+  var area = (m['area'] ??
+          m['measurement'] ??
+          m['areaSqm'] ??
+          m['size'] ??
+          m['sqft'])
+      .toString();
+  if (beds.isEmpty || beds == 'null') beds = '—';
+  if (baths.isEmpty || baths == 'null') baths = '—';
   if (area.isEmpty || area == 'null') area = '—';
 
   final images = _imagesFrom(m);
@@ -258,6 +263,7 @@ class _PropData {
 
     final ltRaw = (p['listingType'] ??
             p['listing_type'] ??
+            p['listingKind'] ??
             p['purpose'] ??
             p['offerType'] ??
             p['transactionType'] ??
@@ -1894,11 +1900,13 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
         SizedBox(height: 220, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(right: 20), itemCount: similar.length, separatorBuilder: (_, __) => const SizedBox(width: 16), itemBuilder: (_, i) {
           final p = similar[i];
           final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? '').toString();
+          final beds = p['bedrooms'] ?? p['beds'];
+          final bedLabel = beds == null ? '' : ' · ${beds} bd';
           return GestureDetector(onTap: () => _openDetails(context, p), child: SizedBox(width: 224, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 4/3, child: Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFEFE4CC))))),
             const SizedBox(height: 8),
             Text((p['name'] ?? p['title'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
-            Text('${(p['location'] ?? p['subCounty'] ?? '').toString()} · ${p['bedrooms'] ?? 2} bd', style: TextStyle(color: muted, fontSize: 12)),
+            Text('${(p['location'] ?? p['subCounty'] ?? '').toString()}$bedLabel', style: TextStyle(color: muted, fontSize: 12)),
             Text(formatUgx(p['price']), style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
           ])));
         })),

@@ -447,6 +447,33 @@ class GatewayApi {
     return _send('GET', Endpoints.uri(Endpoints.customerProfile));
   }
 
+  Future<Map<String, dynamic>> upgradeCustomerToBroker({
+    required String fullName,
+    required String email,
+    required String phoneNumber,
+    String? brokerBrandName,
+    String? idFrontUrl,
+    String? idBackUrl,
+    String? legalName,
+    String? idNumber,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.customerBrokerUpgrade),
+      body: {
+        'fullName': fullName,
+        'email': email,
+        'phoneNumber': phoneNumber,
+        if (brokerBrandName != null && brokerBrandName.isNotEmpty)
+          'brokerBrandName': brokerBrandName,
+        if (idFrontUrl != null && idFrontUrl.isNotEmpty) 'idFrontUrl': idFrontUrl,
+        if (idBackUrl != null && idBackUrl.isNotEmpty) 'idBackUrl': idBackUrl,
+        if (legalName != null && legalName.isNotEmpty) 'legalName': legalName,
+        if (idNumber != null && idNumber.isNotEmpty) 'idNumber': idNumber,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> updateCustomerPhone(String phoneNumber) {
     return _put(Endpoints.uri(Endpoints.customerPhone),
         body: {'phoneNumber': phoneNumber});
@@ -502,6 +529,8 @@ class GatewayApi {
     double? lng,
     double radiusKm = 25,
     String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
   }) {
     return _send('GET', Endpoints.uri(Endpoints.customerProperties, {
       'page': page,
@@ -510,6 +539,8 @@ class GatewayApi {
       'lng': lng,
       'radiusKm': radiusKm,
       'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': hasVideoTour == true ? 'true' : null,
     }));
   }
 
@@ -517,11 +548,14 @@ class GatewayApi {
     int page = 1,
     int limit = 12,
     String? propertyType,
+    String? listingKind,
   }) async {
     final data = await _send('GET', Endpoints.uri(Endpoints.customerVideoTours, {
       'page': page,
       'limit': limit,
       'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': 'true',
     }));
     return _withProperties(data);
   }
@@ -535,6 +569,8 @@ class GatewayApi {
     String? query,
     String? location,
     String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
     String? subCounty,
     String? district,
     num? minPrice,
@@ -549,6 +585,8 @@ class GatewayApi {
       'query': query,
       'location': location,
       'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': hasVideoTour == true ? 'true' : null,
       'subCounty': subCounty,
       'district': district,
       'minPrice': minPrice,
@@ -1192,6 +1230,11 @@ class GatewayApi {
     required String title,
     required String description,
     required String propertyType,
+    String? listingKind,
+    int? bedrooms,
+    int? bathrooms,
+    String? measurement,
+    double? areaSqm,
     required String location,
     required num price,
     num? brokerBookingFee,
@@ -1210,6 +1253,11 @@ class GatewayApi {
         'title': title,
         'description': description,
         'propertyType': propertyType,
+        'listingKind': listingKind ?? 'rent',
+        if (bedrooms != null) 'bedrooms': bedrooms,
+        if (bathrooms != null) 'bathrooms': bathrooms,
+        if (measurement != null && measurement.isNotEmpty) 'measurement': measurement,
+        if (areaSqm != null) 'areaSqm': areaSqm,
         'location': location,
         'price': price,
         if (brokerBookingFee != null) 'brokerBookingFee': brokerBookingFee,

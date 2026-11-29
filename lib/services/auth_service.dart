@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
+import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 
 class AuthService extends ChangeNotifier {
@@ -92,6 +93,44 @@ class AuthService extends ChangeNotifier {
       await _store.put('email', email.trim());
     }
     await refreshProfile();
+    return data;
+  }
+
+  Future<Map<String, dynamic>> upgradeToBroker({
+    required String fullName,
+    required String email,
+    required String phoneNumber,
+    String? brokerBrandName,
+    String? idFrontUrl,
+    String? idBackUrl,
+    String? legalName,
+    String? idNumber,
+  }) async {
+    if (!isSignedIn) {
+      throw ApiException(401, 'Sign in before upgrading to a broker account');
+    }
+    final data = await _api.upgradeCustomerToBroker(
+      fullName: fullName,
+      email: email,
+      phoneNumber: phoneNumber,
+      brokerBrandName: brokerBrandName,
+      idFrontUrl: idFrontUrl,
+      idBackUrl: idBackUrl,
+      legalName: legalName,
+      idNumber: idNumber,
+    );
+    if (data['success'] != true) {
+      throw ApiException(400, _message(data, 'Broker upgrade failed'));
+    }
+    await BrokerSession.instance.applyLogin(
+      data,
+      email: data['email']?.toString() ?? email,
+      phoneNumber: data['broker'] is Map
+          ? (data['broker']['phoneNumber'] ?? phoneNumber).toString()
+          : phoneNumber,
+      brokerBrandName: brokerBrandName,
+    );
+    notifyListeners();
     return data;
   }
 

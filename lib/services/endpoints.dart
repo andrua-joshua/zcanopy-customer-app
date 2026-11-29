@@ -8,6 +8,7 @@ class Endpoints {
   static const String customerRegister = '/web/customer/register';
   static const String customerConfirmOtp = '/web/customer/confirm-otp';
   static const String customerProfile = '/web/customer/profile';
+  static const String customerBrokerUpgrade = '/web/customer/broker-upgrade';
   static const String customerPhone = '/web/customer/profile/phone';
   static const String customerLogout = '/web/customer/logout';
   static const String customerVideoTours = '/web/customer/video-tours';

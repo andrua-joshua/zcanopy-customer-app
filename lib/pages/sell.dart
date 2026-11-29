@@ -47,7 +47,7 @@ class _SellPageState extends State<SellPage> {
   String _idType = 'National ID';
   String _selectedTier = 'Free';
   List<String> _operatingAreas = const <String>[];
-  List<String> _kycFiles = const <String>[];
+  List<XFile> _kycFiles = const <XFile>[];
 
   bool get _isBroker => BrokerSession.instance.isSignedIn;
   bool get _isCustomerUpgrade =>
@@ -603,7 +603,7 @@ class _SellPageState extends State<SellPage> {
         onPressed: () async {
           final image = await _picker.pickImage(source: ImageSource.gallery);
           if (image == null) return;
-          setState(() => _kycFiles = [..._kycFiles, image.name]);
+          setState(() => _kycFiles = [..._kycFiles, image]);
         },
         icon: Icon(Icons.upload_file_outlined, color: context.appGoldDeep),
         label: Text('Add document photo', style: TextStyle(color: context.appInk)),
@@ -619,7 +619,7 @@ class _SellPageState extends State<SellPage> {
           spacing: 8,
           runSpacing: 8,
           children: _kycFiles
-              .map((file) => Chip(label: Text(file, overflow: TextOverflow.ellipsis)))
+              .map((file) => Chip(label: Text(file.name, overflow: TextOverflow.ellipsis)))
               .toList(),
         ),
       ],
@@ -949,10 +949,30 @@ class _SellPageState extends State<SellPage> {
       }
 
       if (_isCustomerUpgrade) {
+        final idFrontUrl = _kycFiles.isNotEmpty
+            ? await _uploadFile(_kycFiles.first)
+            : null;
+        final idBackUrl = _kycFiles.length > 1
+            ? await _uploadFile(_kycFiles[1])
+            : null;
+        final result = await AuthService.instance.upgradeToBroker(
+          fullName: _nameCtrl.text.trim(),
+          email: _emailCtrl.text.trim(),
+          phoneNumber: _phoneCtrl.text.trim(),
+          brokerBrandName: _brandCtrl.text.trim(),
+          idFrontUrl: idFrontUrl,
+          idBackUrl: idBackUrl,
+          legalName: _registrationCtrl.text.trim(),
+          idNumber: _idNumberCtrl.text.trim(),
+        );
+        await BrokerSession.instance.applySetup(
+          result,
+          phoneNumber: _phoneCtrl.text.trim(),
+        );
         if (!mounted) return;
         setState(() {
-          _notice =
-              'Upgrade prepared on the $_selectedTier tier. Listing tools will unlock when the upgrade service is connected.';
+          _brokerCode = (result['brokerCode'] ?? '').toString();
+          _notice = 'Broker account created. Listing tools are now unlocked.';
         });
         return;
       }
@@ -1439,6 +1459,10 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
   late final TextEditingController _locationCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _feeCtrl;
+  late final TextEditingController _bedroomsCtrl;
+  late final TextEditingController _bathroomsCtrl;
+  late final TextEditingController _measurementCtrl;
+  late final TextEditingController _areaSqmCtrl;
 
   static const List<String> _types = [
     'Bungalow',
@@ -1454,6 +1478,7 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
   ];
 
   String _propertyType = 'Bungalow';
+  String _listingKind = 'rent';
   List<String> _imageUrls = [];
   List<String> _videoUrls = [];
   double _lat = 0;
@@ -1479,6 +1504,19 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
         text: (property['price'] ?? property['amount'] ?? '').toString());
     _feeCtrl = TextEditingController(
         text: (property['brokerBookingFee'] ?? '').toString());
+    _bedroomsCtrl = TextEditingController(
+        text: property['bedrooms']?.toString() ?? '');
+    _bathroomsCtrl = TextEditingController(
+        text: property['bathrooms']?.toString() ?? '');
+    _measurementCtrl = TextEditingController(
+        text: (property['measurement'] ?? '').toString());
+    _areaSqmCtrl = TextEditingController(
+        text: property['areaSqm']?.toString() ?? '');
+    final rawListingKind = (property['listingKind'] ?? property['operation'])
+            ?.toString()
+            .toLowerCase() ??
+        'rent';
+    _listingKind = rawListingKind == 'sale' ? 'sale' : 'rent';
     _propertyType = _types.contains(property['propertyType'])
         ? property['propertyType'].toString()
         : 'Bungalow';
@@ -1574,10 +1612,74 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
               },
             ),
             const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _listingKind,
+              decoration: InputDecoration(
+                labelText: 'Listing type',
+                prefixIcon: Icon(Icons.timeline_outlined,
+                    color: context.appGoldDeep),
+                filled: true,
+                fillColor: context.appPaper,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'rent', child: Text('For rent')),
+                DropdownMenuItem(value: 'sale', child: Text('For sale')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _listingKind = value);
+              },
+            ),
+            const SizedBox(height: 12),
             _input(_locationCtrl, 'Location', Icons.location_on_outlined),
             const SizedBox(height: 12),
-            _input(_priceCtrl, 'Monthly price (UGX)', Icons.attach_money,
-                keyboard: TextInputType.number),
+            Row(
+              children: [
+                Expanded(
+                  child: _input(
+                    _bedroomsCtrl,
+                    'Bedrooms',
+                    Icons.bed_outlined,
+                    keyboard: TextInputType.number,
+                    requiredField: false,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _input(
+                    _bathroomsCtrl,
+                    'Bathrooms',
+                    Icons.bathtub_outlined,
+                    keyboard: TextInputType.number,
+                    requiredField: false,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _input(
+              _measurementCtrl,
+              'Measurement (optional)',
+              Icons.straighten_outlined,
+              requiredField: false,
+            ),
+            const SizedBox(height: 12),
+            _input(
+              _areaSqmCtrl,
+              'Area in square metres (optional)',
+              Icons.square_foot_outlined,
+              keyboard: TextInputType.number,
+              requiredField: false,
+            ),
+            const SizedBox(height: 12),
+            _input(
+              _priceCtrl,
+              _listingKind == 'sale' ? 'Sale price (UGX)' : 'Monthly price (UGX)',
+              Icons.attach_money,
+              keyboard: TextInputType.number,
+            ),
             const SizedBox(height: 12),
             _input(_feeCtrl, 'Tour booking fee (UGX)', Icons.receipt_long_outlined,
                 keyboard: TextInputType.number),
@@ -1697,15 +1799,20 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     IconData icon, {
     int maxLines = 1,
     TextInputType? keyboard,
+    bool requiredField = true,
   }) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
       keyboardType: keyboard,
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) return '$label is required';
-        return null;
-      },
+      validator: requiredField
+          ? (value) {
+              if (value == null || value.trim().isEmpty) {
+                return '$label is required';
+              }
+              return null;
+            }
+          : null,
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(icon, color: context.appGoldDeep),
@@ -1805,6 +1912,10 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     try {
       final price = num.tryParse(_priceCtrl.text.trim().replaceAll(',', '')) ?? 0;
       final fee = num.tryParse(_feeCtrl.text.trim().replaceAll(',', ''));
+      final bedrooms = int.tryParse(_bedroomsCtrl.text.trim());
+      final bathrooms = int.tryParse(_bathroomsCtrl.text.trim());
+      final measurement = _measurementCtrl.text.trim();
+      final areaSqm = _toDouble(_areaSqmCtrl.text.trim());
       String location = _locationCtrl.text.trim();
       String subCounty = '';
       String district = '';
@@ -1831,6 +1942,11 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
             'title': _titleCtrl.text.trim(),
             'description': _descriptionCtrl.text.trim(),
             'propertyType': _propertyType,
+            'listingKind': _listingKind,
+            if (bedrooms != null) 'bedrooms': bedrooms,
+            if (bathrooms != null) 'bathrooms': bathrooms,
+            if (measurement.isNotEmpty) 'measurement': measurement,
+            if (areaSqm != null) 'areaSqm': areaSqm,
             'location': location,
             'lat': _lat,
             'lng': _lng,
@@ -1849,6 +1965,11 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
           title: _titleCtrl.text.trim(),
           description: _descriptionCtrl.text.trim(),
           propertyType: _propertyType,
+          listingKind: _listingKind,
+          bedrooms: bedrooms,
+          bathrooms: bathrooms,
+          measurement: measurement.isEmpty ? null : measurement,
+          areaSqm: areaSqm,
           location: location,
           price: price,
           brokerBookingFee: fee,
@@ -1881,6 +2002,10 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     _locationCtrl.dispose();
     _priceCtrl.dispose();
     _feeCtrl.dispose();
+    _bedroomsCtrl.dispose();
+    _bathroomsCtrl.dispose();
+    _measurementCtrl.dispose();
+    _areaSqmCtrl.dispose();
     super.dispose();
   }
 }

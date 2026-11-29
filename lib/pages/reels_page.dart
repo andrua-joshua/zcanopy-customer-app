@@ -25,6 +25,7 @@ class _ReelsPageState extends State<ReelsPage> {
   List<String> _recents = const <String>[];
   String _query = '';
   String _type = 'All';
+  String _listingKind = 'All';
   String _location = 'All';
   String _minPrice = '';
   String _maxPrice = '';
@@ -78,6 +79,7 @@ class _ReelsPageState extends State<ReelsPage> {
     try {
       final hasFilters = _query.isNotEmpty ||
           _type != 'All' ||
+          _listingKind != 'All' ||
           _location != 'All' ||
           _parsePrice(_minPrice) != null ||
           _parsePrice(_maxPrice) != null;
@@ -85,6 +87,8 @@ class _ReelsPageState extends State<ReelsPage> {
           ? await _api.searchProperties(
               query: _query.isEmpty ? null : _query,
               propertyType: _type == 'All' ? null : _type,
+              listingKind: _listingKind == 'All' ? null : _listingKind,
+              hasVideoTour: true,
               location: _location == 'All' ? null : _location,
               subCounty: _location == 'All' ? null : _location,
               minPrice: _parsePrice(_minPrice),
@@ -262,6 +266,8 @@ class _ReelsPageState extends State<ReelsPage> {
       builder: (_) => FilterWizard(
         initialFilters: {
           'type': _type,
+          'listingKind': _listingKind,
+          'hasVideoTour': true,
           'location': _location,
           'minPrice': _minPrice,
           'maxPrice': _maxPrice,
@@ -269,6 +275,7 @@ class _ReelsPageState extends State<ReelsPage> {
         onComplete: (filters) {
           setState(() {
             _type = (filters['type'] ?? 'All').toString();
+            _listingKind = (filters['listingKind'] ?? 'All').toString();
             _location = (filters['location'] ?? 'All').toString();
             _minPrice = (filters['minPrice'] ?? '').toString();
             _maxPrice = (filters['maxPrice'] ?? '').toString();
