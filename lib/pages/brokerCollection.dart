@@ -35,6 +35,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   bool _failed = false;
   final Set<String> _savedProperties = {};
   String _tenure = '';
+  bool? _brokerVerified;
   List<Map<String, dynamic>> _reviews = [];
   bool _reviewsLoading = true;
 
@@ -77,7 +78,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
                 .toList()
           : <Map<String, dynamic>>[];
       _applyBrokerMeta(list);
-      _loadBrokerTenure(list);
+      _loadBrokerProfile(list);
       _loadReviews(list);
       if (mounted) {
         setState(() {
@@ -133,13 +134,50 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
     return 'On ZCanopy for $years ${years == 1 ? 'year' : 'years'}';
   }
 
-  Future<void> _loadBrokerTenure(List<Map<String, dynamic>> properties) async {
+  bool? _parseVerified(Map broker) {
+    final raw = broker['isVerified'] ??
+        broker['verified'] ??
+        broker['isVerifiedBroker'];
+    if (raw != null) {
+      if (raw is bool) return raw;
+      if (raw is num) return raw != 0;
+      final value = raw.toString().trim().toLowerCase();
+      if (value.isNotEmpty) {
+        if ({'true', '1', 'yes', 'verified', 'approved'}.contains(value)) {
+          return true;
+        }
+        if ({'false', '0', 'no', 'unverified', 'pending', 'rejected'}
+            .contains(value)) {
+          return false;
+        }
+      }
+    }
+    final status = (broker['verificationStatus'] ?? broker['kycStatus'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (status.isEmpty) return null;
+    if ({'approved', 'verified', 'active'}.contains(status)) return true;
+    if ({'pending', 'rejected', 'unverified', 'not_verified'}.contains(status)) {
+      return false;
+    }
+    return null;
+  }
+
+  Future<void> _loadBrokerProfile(List<Map<String, dynamic>> properties) async {
     DateTime? joined;
+    bool? verified;
     try {
-      final data = await _api.getBroker(widget.brokerCode);
+      Map<String, dynamic> data;
+      try {
+        data = await _api.getCustomerBrokerSummary(widget.brokerCode);
+      } catch (_) {
+        data = await _api.getBroker(widget.brokerCode);
+      }
       final broker = data['broker'] ?? data['data'] ?? data;
       if (broker is Map) {
         joined = _parseDate(broker['createdAt'] ?? broker['created_at']);
+        verified = _parseVerified(broker);
       }
     } catch (_) {}
     for (final property in properties) {
@@ -148,8 +186,12 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
         joined = date;
       }
     }
+    final joinedDate = joined;
     if (mounted) {
-      setState(() => _tenure = joined == null ? '' : _tenureLabel(joined!));
+      setState(() {
+        _tenure = joinedDate == null ? 'New on ZCanopy' : _tenureLabel(joinedDate);
+        _brokerVerified = verified;
+      });
     }
   }
 
@@ -301,81 +343,32 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
     final isDark = context.isDarkMode;
     final ink = isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
     final muted = isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
-    final paper = isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
     final line = isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
     final rating = widget.brokerRating;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: paper,
-            borderRadius: BorderRadius.circular(20),
-            border: isDark ? Border.all(color: Colors.white12) : null,
-          ),
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: _primary.withValues(alpha: 0.18),
-                child: Text(
-                  _initials,
-                  style: const TextStyle(
-                    color: _primary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+        Row(
+          children: [
+            const Icon(Icons.star_rate_rounded, color: Colors.amber, size: 20),
+            const SizedBox(width: 6),
+            Text(
+              rating != null
+                  ? '${rating.toStringAsFixed(1)} rating'
+                  : 'Rating not available',
+              style: TextStyle(
+                color: ink,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(height: 10),
-              Text(
-                widget.brokerName,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              if (rating != null)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 1; i <= 5; i++)
-                      Icon(
-                        i <= rating.round()
-                            ? Icons.star_rate_rounded
-                            : Icons.star_border_rounded,
-                        color: Colors.amber,
-                        size: 18,
-                      ),
-                    const SizedBox(width: 6),
-                    Text(
-                      rating.toStringAsFixed(1),
-                      style: TextStyle(color: ink, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 4),
-              Text(
-                '${_reviews.length} ${_reviews.length == 1 ? 'review' : 'reviews'}',
-                style: TextStyle(color: muted, fontSize: 13),
-              ),
-              if (_tenure.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.schedule_outlined, size: 14, color: muted),
-                    const SizedBox(width: 4),
-                    Text(_tenure, style: TextStyle(color: muted, fontSize: 12)),
-                  ],
-                ),
-              ],
-            ],
-          ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              '${_reviews.length} ${_reviews.length == 1 ? 'review' : 'reviews'}',
+              style: TextStyle(color: muted, fontSize: 13),
+            ),
+          ],
         ),
         const SizedBox(height: 18),
         if (_reviewsLoading)
@@ -418,7 +411,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _reviews.length,
-            separatorBuilder: (_, __) => Divider(color: line, height: 24),
+            separatorBuilder: (_, _) => Divider(color: line, height: 24),
             itemBuilder: (context, index) =>
                 _BrokerReviewTile(review: _reviews[index]),
           ),
@@ -447,14 +440,34 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
           foregroundColor: ink,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          bottom: TabBar(
-            labelColor: ink,
-            unselectedLabelColor: muted,
-            indicatorColor: _primary,
-            tabs: const [
-              Tab(icon: Icon(Icons.home_outlined), text: 'Properties'),
-              Tab(icon: Icon(Icons.rate_review_outlined), text: 'Reviews'),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(136),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _BrokerSummary(
+                  name: widget.brokerName,
+                  initials: _initials,
+                  rating: widget.brokerRating,
+                  listingCount: _properties.length,
+                  reviewCount: _reviews.length,
+                  tenure: _tenure,
+                  isVerified: _brokerVerified,
+                ),
+                TabBar(
+                  labelColor: ink,
+                  unselectedLabelColor: muted,
+                  indicatorColor: _primary,
+                  dividerHeight: 0,
+                  dividerColor: Colors.transparent,
+                  tabs: const [
+                    Tab(icon: Icon(Icons.home_outlined), text: 'Properties'),
+                    Tab(icon: Icon(Icons.rate_review_outlined), text: 'Reviews'),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         floatingActionButton: hasTours
@@ -481,15 +494,6 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
               color: _primary,
               child: CustomScrollView(
                 slivers: [
-                  SliverToBoxAdapter(
-                    child: _BrokerHeader(
-                      name: widget.brokerName,
-                      initials: _initials,
-                      rating: widget.brokerRating,
-                      listingCount: _properties.length,
-                      tenure: _tenure,
-                    ),
-                  ),
                   if (_loading)
                     const SliverToBoxAdapter(
                       child: Padding(
@@ -573,155 +577,157 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
   }
 }
 
-class _BrokerHeader extends StatelessWidget {
+class _BrokerSummary extends StatelessWidget {
   final String name;
   final String initials;
   final num? rating;
   final int listingCount;
+  final int reviewCount;
   final String tenure;
+  final bool? isVerified;
 
-  const _BrokerHeader({
+  const _BrokerSummary({
     required this.name,
     required this.initials,
     required this.rating,
     required this.listingCount,
+    required this.reviewCount,
     required this.tenure,
+    required this.isVerified,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final muted = context.appMutedTextColor;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-      padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
-      decoration: BoxDecoration(
-        color: context.appCardColor,
-        borderRadius: BorderRadius.circular(20),
-        border: isDark ? Border.all(color: Colors.white12) : null,
-      ),
-      child: Column(
+    final ink = isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
+    final muted = isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
+    final verified = isVerified;
+    final stats = <String>[
+      '$listingCount ${listingCount == 1 ? 'listing' : 'listings'}',
+      if (rating != null) '${rating!.toStringAsFixed(1)} rating',
+      '$reviewCount ${reviewCount == 1 ? 'review' : 'reviews'}',
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF6B4A1F), _primary],
-                  ),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  initials,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF6B4A1F), _primary],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initials,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : Colors.black87,
-                            ),
-                          ),
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.verified,
-                          color: Color(0xFF1B9E48),
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.pin_drop_outlined,
-                          size: 15,
-                          color: _primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$listingCount listings available',
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                      ],
-                    ),
-                    if (tenure.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.schedule_outlined,
-                            size: 15,
-                            color: _primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              tenure,
-                              style: TextStyle(fontSize: 12, color: muted),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
                       ),
-                    ],
-                    if (rating != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          for (var i = 1; i <= 5; i++)
-                            Icon(
-                              i <= rating!.round()
-                                  ? Icons.star_rate_rounded
-                                  : Icons.star_outline_rounded,
-                              color: Colors.amber,
-                              size: 16,
-                            ),
-                          const SizedBox(width: 6),
-                          Text(
-                            rating!.toStringAsFixed(1),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
-                          ),
-                        ],
-                      ),
+                    ),
+                    if (verified != null) ...[
+                      const SizedBox(width: 8),
+                      _VerificationBadge(verified: verified),
                     ],
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.schedule_outlined,
+                      size: 13,
+                      color: _primary,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        tenure.isEmpty ? 'New on ZCanopy' : tenure,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  stats.join('  •  '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VerificationBadge extends StatelessWidget {
+  final bool verified;
+
+  const _VerificationBadge({required this.verified});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = verified ? const Color(0xFF1B9E48) : const Color(0xFF8C8070);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: verified ? 0.14 : 0.10),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            verified ? Icons.verified_rounded : Icons.verified_outlined,
+            size: 12,
+            color: color,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            verified ? 'Verified' : 'Not verified',
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),

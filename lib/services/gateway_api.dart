@@ -1144,6 +1144,10 @@ class GatewayApi {
     return _send('GET', Endpoints.uri('/brokers/$brokerId'));
   }
 
+  Future<Map<String, dynamic>> getCustomerBrokerSummary(String brokerCode) {
+    return _send('GET', Endpoints.uri(Endpoints.customerBrokerSummary(brokerCode)));
+  }
+
   // ==================== FEEDBACK / ACCOUNT ====================
 
   Future<Map<String, dynamic>> submitFeedback({

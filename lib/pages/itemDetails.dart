@@ -13,7 +13,6 @@ import 'package:zcanopy/utils/property_normalizer.dart';
 import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
 import 'package:zcanopy/widgets/payment_sheet.dart';
-import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/video_tour_player.dart';
 
 const _primary = Color(0xFFC9A24A);

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:zcanopy/utils/onboarding_palette.dart';
 
@@ -131,10 +129,17 @@ class BrandMark extends StatelessWidget {
             color: palette.brandSurface,
             borderRadius: BorderRadius.circular(small ? 10 : 12),
           ),
-          padding: EdgeInsets.all(small ? 6 : 8),
-          child: CustomPaint(
-            painter: _CanopyPainter(color: OnboardingPalette.gold),
-            size: Size.square(icon),
+          padding: EdgeInsets.all(small ? 5 : 6),
+          child: Image.asset(
+            small ? 'assets/smallLOGO.png' : 'assets/midLOGO.png',
+            width: icon,
+            height: icon,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => Icon(
+              Icons.home_outlined,
+              size: icon,
+              color: OnboardingPalette.gold,
+            ),
           ),
         ),
         if (showText) ...[
@@ -610,52 +615,5 @@ class OnboardingProgressButton extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _CanopyPainter extends CustomPainter {
-  const _CanopyPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width, size.height) / 24;
-    canvas.save();
-    canvas.scale(scale, scale);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final arch = Path()
-      ..moveTo(3, 11.5)
-      ..cubicTo(3, 6.8, 7, 3.5, 12, 3.5)
-      ..cubicTo(17, 3.5, 21, 6.8, 21, 11.5);
-
-    final house = Path()
-      ..moveTo(7, 20)
-      ..lineTo(7, 14)
-      ..lineTo(12, 10)
-      ..lineTo(17, 14)
-      ..lineTo(17, 20);
-
-    final door = Path()
-      ..moveTo(10.5, 20)
-      ..lineTo(10.5, 17)
-      ..lineTo(13.5, 17)
-      ..lineTo(13.5, 20);
-
-    canvas.drawPath(arch, paint);
-    canvas.drawPath(house, paint);
-    canvas.drawPath(door, paint);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _CanopyPainter oldDelegate) {
-    return oldDelegate.color != color;
   }
 }

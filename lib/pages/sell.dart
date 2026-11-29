@@ -95,10 +95,10 @@ class _SellPageState extends State<SellPage> {
           Future.value(<String, dynamic>{}),
       ]);
 
-      final propertyResponse = results.first as Map<String, dynamic>;
+      final propertyResponse = results.first;
       final raw = propertyResponse['properties'] ?? propertyResponse['data'];
       final details = results.length > 1
-          ? results[1] as Map<String, dynamic>
+          ? results[1]
           : <String, dynamic>{};
       final limits = details['limits'];
 
@@ -852,6 +852,30 @@ class _SellPageState extends State<SellPage> {
     );
   }
 
+  Future<String> _uploadFile(XFile file) async {
+    final contentType = file.mimeType ?? 'application/octet-stream';
+    final presigned = await _api.presignUpload(
+      filename: file.name,
+      contentType: contentType,
+      folder: 'properties',
+    );
+    final uploadUrl = presigned['uploadUrl']?.toString() ?? '';
+    final publicUrl = presigned['publicUrl']?.toString() ?? '';
+    if (uploadUrl.isEmpty || publicUrl.isEmpty) {
+      throw ApiException(0, 'Upload service returned an invalid response');
+    }
+    final bytes = await file.readAsBytes();
+    final response = await http.put(
+      Uri.parse(uploadUrl),
+      headers: {'Content-Type': contentType},
+      body: bytes,
+    ).timeout(const Duration(seconds: 60));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Upload failed');
+    }
+    return publicUrl;
+  }
+
   Future<void> _continueOnboarding() async {
     setState(() {
       _busy = true;
@@ -1264,7 +1288,7 @@ class _SellPageState extends State<SellPage> {
                       width: 78,
                       height: 78,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
+                      errorBuilder: (_, _, _) => Container(
                         width: 78,
                         height: 78,
                         color: context.appChampagne,
@@ -1696,7 +1720,7 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _imageUrls.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) => Stack(
                     children: [
                       ClipRRect(
@@ -1706,7 +1730,7 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
                           width: 82,
                           height: 82,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
+                          errorBuilder: (_, _, _) => Container(
                             width: 82,
                             height: 82,
                             color: context.appChampagne,

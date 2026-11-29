@@ -89,7 +89,7 @@ class PropertyListingCard extends StatelessWidget {
                         : Image.network(
                             _imageUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
+                            errorBuilder: (_, _, _) => Container(
                               color: champagne,
                               child: Icon(Icons.home_outlined,
                                   color: muted, size: 40),
@@ -237,7 +237,7 @@ class PropertyListingCard extends StatelessWidget {
         color: const Color(0xCC1E1B16),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
@@ -250,8 +250,8 @@ class PropertyListingCard extends StatelessWidget {
             child: const Icon(Icons.play_arrow_rounded,
                 size: 14, color: Color(0xFF1E1B16)),
           ),
-          SizedBox(width: 6),
-          Text('Video tour',
+          const SizedBox(width: 6),
+          const Text('Video tour',
               style: TextStyle(
                   color: Color(0xFFFFFDF8),
                   fontSize: 11,

@@ -188,11 +188,7 @@ class _LoginPageState extends State<LoginPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Align(
-                            alignment: Alignment.centerLeft,
-                            child: BrandMark(small: true),
-                          ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 8),
                           Text(
                             _signUp ? 'Create your account' : 'Welcome back',
                             style: TextStyle(
