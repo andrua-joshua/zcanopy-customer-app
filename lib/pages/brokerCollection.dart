@@ -168,12 +168,7 @@ class _BrokerCollectionPageState extends State<BrokerCollectionPage> {
     DateTime? joined;
     bool? verified;
     try {
-      Map<String, dynamic> data;
-      try {
-        data = await _api.getCustomerBrokerSummary(widget.brokerCode);
-      } catch (_) {
-        data = await _api.getBroker(widget.brokerCode);
-      }
+      final data = await _api.getCustomerBrokerSummary(widget.brokerCode);
       final broker = data['broker'] ?? data['data'] ?? data;
       if (broker is Map) {
         joined = _parseDate(broker['createdAt'] ?? broker['created_at']);

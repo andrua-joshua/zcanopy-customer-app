@@ -346,9 +346,9 @@ class _HomePageState extends State<HomeScreen> {
     }
 
     try {
-      final response = await _apiService.getCustomerProperties(
+      final response = await _apiService.getCustomerAllProperties(
         page: 1,
-        limit: 20,
+        limit: 12,
       );
 
       final fetched = (response['properties'] as List? ?? [])
@@ -359,7 +359,7 @@ class _HomePageState extends State<HomeScreen> {
           allProperties = fetched;
           displayedProperties = List.from(fetched);
           _page = 1;
-          _hasMore = fetched.length >= 20;
+          _hasMore = fetched.length >= 12;
           _loadFailed = false;
           isLoading = false;
           _rebuildReels();
@@ -384,9 +384,9 @@ class _HomePageState extends State<HomeScreen> {
     if (isLoadingMore || !_hasMore) return;
     setState(() => isLoadingMore = true);
     try {
-      final response = await _apiService.getCustomerProperties(
+      final response = await _apiService.getCustomerAllProperties(
         page: _page + 1,
-        limit: 20,
+        limit: 12,
       );
       final next = (response['properties'] as List? ?? [])
           .whereType<Map<String, dynamic>>()

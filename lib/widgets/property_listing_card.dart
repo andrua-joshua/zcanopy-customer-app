@@ -60,9 +60,24 @@ class PropertyListingCard extends StatelessWidget {
         ?.toString() ?? '';
     final beds = property['bedrooms'] ?? property['beds'];
     final baths = property['bathrooms'] ?? property['baths'];
+    final measurement = property['measurement']?.toString().trim() ?? '';
+    final areaSqm = property['areaSqm']?.toString().trim() ?? '';
+    final areaSpec = measurement.isNotEmpty
+        ? measurement
+        : areaSqm.isNotEmpty
+            ? '$areaSqm sqm'
+            : '';
+    final listingKind = (property['listingKind'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+    final isSale = listingKind.contains('sale') ||
+        listingKind.contains('buy') ||
+        listingKind.contains('sell');
     final specs = <String>[
       if (beds != null) '${beds.toString()} bd',
       if (baths != null) '${baths.toString()} ba',
+      if (areaSpec.isNotEmpty) areaSpec,
     ].join(' · ');
     final broker = property['brokerName']?.toString() ?? 'Broker';
     final id = property['id']?.toString() ?? '';
@@ -215,7 +230,7 @@ class PropertyListingCard extends StatelessWidget {
                 children: [
                   TextSpan(text: formatUgx(property['price'])),
                   TextSpan(
-                    text: ' / mo',
+                    text: isSale ? '' : ' / mo',
                     style: GoogleFonts.manrope(
                         color: muted,
                         fontSize: 13,

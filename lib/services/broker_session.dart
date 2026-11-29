@@ -13,6 +13,8 @@ class BrokerSession {
 
   String? get code => _store.get('brokerCode')?.toString();
 
+  String? get customerId => _store.get('customerId')?.toString();
+
   String? get accessToken => _store.get('brokerAccessToken')?.toString();
 
   String? get sessionToken => _store.get('brokerSessionToken')?.toString();
@@ -52,6 +54,7 @@ class BrokerSession {
     final code = (data['brokerCode'] ?? data['broker_code'])?.toString();
     final mail = email ?? data['email']?.toString();
     final username = data['username']?.toString();
+    final customerId = data['customerId']?.toString();
     final phone =
         phoneNumber ?? data['phoneNumber']?.toString() ?? data['phone']?.toString();
 
@@ -65,6 +68,9 @@ class BrokerSession {
     if (code != null && code.isNotEmpty) {
       await _store.put('brokerCode', code);
       await _store.put('userID', code);
+    }
+    if (customerId != null && customerId.isNotEmpty) {
+      await _store.put('customerId', customerId);
     }
     if (mail != null && mail.isNotEmpty) {
       await _store.put('brokerEmail', mail);
@@ -95,9 +101,13 @@ class BrokerSession {
       await _store.put('brokerSessionId', sessionId);
     }
     final code = data['brokerCode']?.toString();
+    final customerId = data['customerId']?.toString();
     if (code != null && code.isNotEmpty) {
       await _store.put('brokerCode', code);
       await _store.put('userID', code);
+    }
+    if (customerId != null && customerId.isNotEmpty) {
+      await _store.put('customerId', customerId);
     }
     final brand = data['brokerBrandName']?.toString();
     if (brand != null && brand.isNotEmpty) {

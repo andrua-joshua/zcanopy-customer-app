@@ -993,6 +993,7 @@ class _SellPageState extends State<SellPage> {
           result,
           phoneNumber: _phoneCtrl.text.trim(),
         );
+        if (mounted) await _loadBrokerData();
         if (!mounted) return;
         setState(() {
           _brokerCode = (result['brokerCode'] ?? '').toString();

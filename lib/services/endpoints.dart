@@ -14,6 +14,8 @@ class Endpoints {
   static const String customerPhone = '/web/customer/profile/phone';
   static const String customerLogout = '/web/customer/logout';
   static const String customerVideoTours = '/web/customer/video-tours';
+  static const String customerAllProperties = '/web/customer/all-properties';
+  static const String customerExplorer = '/web/customer/explorer';
   static const String customerNotifications = '/web/customer/notifications';
   static const String customerTransactions = '/web/customer/transactions';
   static const String customerWallet = '/web/customer/wallet';

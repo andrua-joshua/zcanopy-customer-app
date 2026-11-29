@@ -203,6 +203,7 @@ class _PropData {
   final num? brokerRating;
   final num bookingFee;
   final String listingType;
+  final String listingKind;
 
   const _PropData({
     required this.id,
@@ -224,6 +225,7 @@ class _PropData {
     required this.brokerRating,
     required this.bookingFee,
     required this.listingType,
+    required this.listingKind,
   });
 
   factory _PropData.fromMap(Map<String, dynamic> p,
@@ -271,16 +273,21 @@ class _PropData {
         .toString()
         .trim()
         .toLowerCase();
-    String listingType = '';
+    String listingKind = '';
     if (ltRaw.contains('rent')) {
-      listingType = 'For Rent';
+      listingKind = 'rent';
     } else if (ltRaw.contains('sale') || ltRaw.contains('buy')) {
-      listingType = 'For Sale';
+      listingKind = 'sale';
     } else if (p['forRent'] == true || p['isRental'] == true) {
-      listingType = 'For Rent';
+      listingKind = 'rent';
     } else if (p['forSale'] == true) {
-      listingType = 'For Sale';
+      listingKind = 'sale';
     }
+    final listingType = listingKind == 'rent'
+        ? 'For Rent'
+        : listingKind == 'sale'
+            ? 'For Sale'
+            : '';
 
     return _PropData(
       id: (p['id'] ?? p['itemID'] ?? widget.itemID).toString(),
@@ -306,6 +313,7 @@ class _PropData {
       bookingFee: num.tryParse(p['brokerBookingFee']?.toString() ?? '') ??
           20000,
       listingType: listingType,
+      listingKind: listingKind,
     );
   }
 }
@@ -619,6 +627,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   List<_Feature> _buildFeatures(_PropData model, _Variant v) {
     return [
       _Feature(Icons.home_outlined, model.type),
+      if (model.listingType.isNotEmpty)
+        _Feature(Icons.local_offer_outlined, model.listingType),
       _Feature(Icons.bed_outlined, '${v.beds} Beds'),
       _Feature(Icons.bathtub_outlined, '${v.baths} Bath'),
       _Feature(Icons.square_foot_outlined, v.area),
@@ -732,6 +742,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             child: _SimilarProperties(
               currentId: model.id,
               currentType: model.type,
+              currentListingKind: model.listingKind,
             ),
           ),
             const SliverToBoxAdapter(child: SizedBox(height: 16)),
@@ -1835,10 +1846,12 @@ class _BookingBar extends StatelessWidget {
 class _SimilarProperties extends StatefulWidget {
   final String currentId;
   final String currentType;
+  final String currentListingKind;
 
   const _SimilarProperties({
     required this.currentId,
     required this.currentType,
+    required this.currentListingKind,
   });
 
   @override
@@ -1858,6 +1871,9 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
     try {
       final res = await GatewayApi().searchProperties(
         query: '',
+        listingKind: widget.currentListingKind.isEmpty
+            ? null
+            : widget.currentListingKind,
         page: 1,
         limit: 12,
       );

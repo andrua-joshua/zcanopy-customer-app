@@ -544,6 +544,60 @@ class GatewayApi {
     }));
   }
 
+  Future<Map<String, dynamic>> getCustomerAllProperties({
+    int page = 1,
+    int limit = 12,
+    double? lat,
+    double? lng,
+    double radiusKm = 25,
+    String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
+  }) async {
+    final data = await _send('GET', Endpoints.uri(Endpoints.customerAllProperties, {
+      'page': page,
+      'limit': limit,
+      'lat': lat,
+      'lng': lng,
+      'radiusKm': radiusKm,
+      'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': hasVideoTour == true ? 'true' : null,
+    }));
+    return _withProperties(data);
+  }
+
+  Future<Map<String, dynamic>> getExplorerProperties({
+    int page = 1,
+    int limit = 12,
+    String? location,
+    String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
+    String? brokerCode,
+    String? brokerBrandName,
+    String? subCounty,
+    String? district,
+    num? minPrice,
+    num? maxPrice,
+  }) async {
+    final data = await _send('GET', Endpoints.uri(Endpoints.customerExplorer, {
+      'page': page,
+      'limit': limit,
+      'location': location,
+      'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': hasVideoTour == true ? 'true' : null,
+      'brokerCode': brokerCode,
+      'brokerBrandName': brokerBrandName,
+      'subCounty': subCounty,
+      'district': district,
+      'minPrice': minPrice,
+      'maxPrice': maxPrice,
+    }));
+    return _withProperties(data);
+  }
+
   Future<Map<String, dynamic>> getVideoTours({
     int page = 1,
     int limit = 12,
@@ -605,6 +659,8 @@ class GatewayApi {
     required double long,
     double radiusKm = 25,
     String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
     int page = 1,
     int limit = 20,
   }) {
@@ -613,6 +669,8 @@ class GatewayApi {
       'long': long,
       'radiusKm': radiusKm,
       'propertyType': propertyType,
+      'listingKind': listingKind,
+      'hasVideoTour': hasVideoTour == true ? 'true' : null,
       'page': page,
       'limit': limit,
       'sessionToken': sessionToken,
@@ -645,7 +703,7 @@ class GatewayApi {
     String? propertyType,
   }) {
     return _send('GET', Endpoints.uri(Endpoints.listingsProperties, {
-      'brokerCode': brokerCode,
+      'user_id': brokerCode,
       'page': page,
       'limit': limit,
       'location': location,
@@ -742,6 +800,9 @@ class GatewayApi {
     String? location,
     num? radius,
     String? propertyType,
+    String? listingKind,
+    bool? hasVideoTour,
+    String? customerId,
     Map<String, dynamic>? filters,
     List<String>? resultPropertyIds,
     int? resultCount,
@@ -758,6 +819,9 @@ class GatewayApi {
         if (location != null) 'location': location,
         if (radius != null) 'radius': radius,
         if (propertyType != null) 'propertyType': propertyType,
+        if (listingKind != null) 'listingKind': listingKind,
+        if (hasVideoTour != null) 'hasVideoTour': hasVideoTour,
+        if (customerId != null) 'customerId': customerId,
         if (filters != null) 'filters': filters,
         if (resultPropertyIds != null)
           'resultPropertyIds': resultPropertyIds,
