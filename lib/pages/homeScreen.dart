@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -18,6 +18,7 @@ import 'package:zcanopy/pages/notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/sell.dart';
 import 'package:zcanopy/pages/session.dart';
+import 'package:zcanopy/utils/property_constants.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/widgets/property_listing_card.dart';
 import 'package:zcanopy/widgets/tiktok_video_reel.dart';
@@ -34,31 +35,9 @@ class _HomePageState extends State<HomeScreen> {
   final _apiService = GatewayApi();
   final database = Hive.box("myStore");
 
-  static const List<String> _propertyCategories = [
+  static final List<String> _propertyCategories = [
     'All',
-    'Bungalow',
-    'Townhouse',
-    'Condominium',
-    'Studio',
-    'Single Room',
-    'Double Room',
-    'Self-contained',
-    'Shop Unit',
-    'Stall',
-    'Mall',
-    'Plaza',
-    'Corporate Tower',
-    'Storage',
-    'Depot',
-    'Plot of Land',
-    'Farmland',
-    'Acreage',
-    'Mailo Land',
-    'Hotel',
-    'Guest House',
-    'Safari Lodge',
-    'Lodge',
-    'Shops Below, Flats Above',
+    ...zcanopyPropertyTypes,
   ];
 
   static const Map<String, IconData> _categoryIcons = {
@@ -107,8 +86,8 @@ class _HomePageState extends State<HomeScreen> {
       await SavedPropertiesController.instance.toggle(
         propertyId: id,
         propertyTitle: (property['name'] ?? property['title'])?.toString(),
-        propertyLocation:
-            (property['location'] ?? property['subCounty'])?.toString(),
+        propertyLocation: (property['location'] ?? property['subCounty'])
+            ?.toString(),
         brokerCode: property['brokerCode']?.toString(),
         imageUrl: (property['image'] ?? property['imageUrl'])?.toString(),
         price: property['price'] is num ? property['price'] as num : null,
@@ -172,7 +151,6 @@ class _HomePageState extends State<HomeScreen> {
     });
   }
 
-
   Future<void> _loadCurrentLocation() async {
     final cached = database.get('currentLocationLabel')?.toString();
     final areas = database.get('onboardingAreas');
@@ -201,7 +179,8 @@ class _HomePageState extends State<HomeScreen> {
         lat: lat,
         long: long,
       );
-      final resolved = response['locationName'] ??
+      final resolved =
+          response['locationName'] ??
           response['subCounty'] ??
           response['district'] ??
           response['formattedAddress'];
@@ -236,14 +215,17 @@ class _HomePageState extends State<HomeScreen> {
         final controller = VideoPlayerController.networkUrl(Uri.parse(url));
         controller.setLooping(true);
         controller.setVolume(0);
-        controller.initialize().then((_) {
-          if (mounted) {
-            _initializedReels.add(i);
-            setState(() {});
-          }
-        }).catchError((e) {
-          debugPrint('Reel $i init error: $e');
-        });
+        controller
+            .initialize()
+            .then((_) {
+              if (mounted) {
+                _initializedReels.add(i);
+                setState(() {});
+              }
+            })
+            .catchError((e) {
+              debugPrint('Reel $i init error: $e');
+            });
         _reelControllers[i] = controller;
       }
     }
@@ -256,7 +238,10 @@ class _HomePageState extends State<HomeScreen> {
     if (maxScroll <= 0) return;
     final offset = controller.offset;
     final cardWidth = 150.0 + 12.0;
-    final index = ((offset / cardWidth) + 0.5).floor().clamp(0, reels.length - 1);
+    final index = ((offset / cardWidth) + 0.5).floor().clamp(
+      0,
+      reels.length - 1,
+    );
     if (index != _activeReelIndex) {
       _pauseAllReels();
       final c = _reelControllers[index];
@@ -286,8 +271,7 @@ class _HomePageState extends State<HomeScreen> {
     _disposeReelControllers();
     _activeReelIndex = -1;
     final list = <Map<String, dynamic>>[];
-    final source =
-        _videoTours.isNotEmpty ? _videoTours : displayedProperties;
+    final source = _videoTours.isNotEmpty ? _videoTours : displayedProperties;
     for (final p in source) {
       final video = p['video'];
       if (video != null && video.toString().isNotEmpty) {
@@ -295,10 +279,15 @@ class _HomePageState extends State<HomeScreen> {
           'id': p['id']?.toString() ?? '',
           'videoUrl': video,
           'videoUrls': p['videoUrl'] is List ? p['videoUrl'] : [video],
-          'imageUrl': p['imageUrl'] is List ? p['imageUrl'] : [p['image']].where((e) => (e ?? '').toString().isNotEmpty).toList(),
+          'imageUrl': p['imageUrl'] is List
+              ? p['imageUrl']
+              : [
+                  p['image'],
+                ].where((e) => (e ?? '').toString().isNotEmpty).toList(),
           'title': p['name']?.toString() ?? 'Property tour',
           'description': p['description']?.toString() ?? '',
-          'propertyType': p['type']?.toString() ?? p['propertyType']?.toString() ?? '',
+          'propertyType':
+              p['type']?.toString() ?? p['propertyType']?.toString() ?? '',
           'location': p['location']?.toString() ?? '',
           'subCounty': p['subCounty']?.toString() ?? '',
           'district': p['district']?.toString() ?? '',
@@ -306,7 +295,8 @@ class _HomePageState extends State<HomeScreen> {
           'brokerName': p['brokerName']?.toString() ?? 'Broker',
           'brokerPhone': p['brokerPhone']?.toString() ?? '',
           'price': p['price'],
-          'isAvailable': p['isAvailable'] ?? p['status']?.toString() != 'Booked',
+          'isAvailable':
+              p['isAvailable'] ?? p['status']?.toString() != 'Booked',
           'property': p,
         });
       }
@@ -346,14 +336,24 @@ class _HomePageState extends State<HomeScreen> {
     }
 
     try {
-      final response = await _apiService.getCustomerAllProperties(
-        page: 1,
-        limit: 12,
-      );
-
-      final fetched = (response['properties'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .toList();
+      List<Map<String, dynamic>> fetched = [];
+      try {
+        fetched = await _apiService.getRecommendationProperties(
+          limit: 12,
+          offset: 0,
+        );
+      } catch (_) {
+        fetched = [];
+      }
+      if (fetched.isEmpty) {
+        final response = await _apiService.getCustomerAllProperties(
+          page: 1,
+          limit: 12,
+        );
+        fetched = (response['properties'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
       if (mounted) {
         setState(() {
           allProperties = fetched;
@@ -384,13 +384,24 @@ class _HomePageState extends State<HomeScreen> {
     if (isLoadingMore || !_hasMore) return;
     setState(() => isLoadingMore = true);
     try {
-      final response = await _apiService.getCustomerAllProperties(
-        page: _page + 1,
-        limit: 12,
-      );
-      final next = (response['properties'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .toList();
+      List<Map<String, dynamic>> next = [];
+      try {
+        next = await _apiService.getRecommendationProperties(
+          limit: 12,
+          offset: _page * 12,
+        );
+      } catch (_) {
+        next = [];
+      }
+      if (next.isEmpty) {
+        final response = await _apiService.getCustomerAllProperties(
+          page: _page + 1,
+          limit: 12,
+        );
+        next = (response['properties'] as List? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+      }
       if (mounted) {
         setState(() {
           if (next.isEmpty) {
@@ -412,18 +423,18 @@ class _HomePageState extends State<HomeScreen> {
   }
 
   List<String> get _subCounties => [
-        'All',
-        ...{for (final p in allProperties) p['subCounty'] as String? ?? ''}
-            .where((e) => e.isNotEmpty)
-            .toList()
-      ];
+    'All',
+    ...{
+      for (final p in allProperties) p['subCounty'] as String? ?? '',
+    }.where((e) => e.isNotEmpty).toList(),
+  ];
 
   List<String> get _districts => [
-        'All',
-        ...{for (final p in allProperties) p['district'] as String? ?? ''}
-            .where((e) => e.isNotEmpty)
-            .toList()
-      ];
+    'All',
+    ...{
+      for (final p in allProperties) p['district'] as String? ?? '',
+    }.where((e) => e.isNotEmpty).toList(),
+  ];
 
   void applyFilters() {
     final minPrice = double.tryParse(_minPriceCtrl.text);
@@ -435,11 +446,14 @@ class _HomePageState extends State<HomeScreen> {
             selectedType == 'All' || prop['type'] == selectedType;
         final matchesLocation =
             selectedLocation == 'All' || prop['location'] == selectedLocation;
-        final matchesSub = selectedSubCounty == 'All' ||
+        final matchesSub =
+            selectedSubCounty == 'All' ||
             (prop['subCounty'] ?? '') == selectedSubCounty;
-        final matchesDistrict = selectedDistrict == 'All' ||
+        final matchesDistrict =
+            selectedDistrict == 'All' ||
             (prop['district'] ?? '') == selectedDistrict;
-        final matchesPrice = (minPrice == null || prop['price'] >= minPrice) &&
+        final matchesPrice =
+            (minPrice == null || prop['price'] >= minPrice) &&
             (maxPriceVal == null || prop['price'] <= maxPriceVal);
         return matchesType &&
             matchesLocation &&
@@ -449,6 +463,33 @@ class _HomePageState extends State<HomeScreen> {
       }).toList();
       _rebuildReels();
     });
+
+    unawaited(
+      _apiService
+          .recordSearch(
+            query: selectedType == 'All' ? null : selectedType,
+            location: selectedLocation == 'All' ? null : selectedLocation,
+            propertyType: selectedType == 'All' ? null : selectedType,
+            minPrice: minPrice,
+            maxPrice: maxPriceVal,
+            subCounty: selectedSubCounty == 'All' ? null : selectedSubCounty,
+            district: selectedDistrict == 'All' ? null : selectedDistrict,
+            filters: {
+              'type': selectedType,
+              'location': selectedLocation,
+              'subCounty': selectedSubCounty,
+              'district': selectedDistrict,
+              'minPrice': _minPriceCtrl.text.trim(),
+              'maxPrice': _maxPriceCtrl.text.trim(),
+            },
+            resultCount: displayedProperties.length,
+            resultPropertyIds: displayedProperties
+                .map((p) => p['id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toList(),
+          )
+          .catchError((_) => <String, dynamic>{'success': false}),
+    );
   }
 
   final TextEditingController _minPriceCtrl = TextEditingController();
@@ -470,8 +511,10 @@ class _HomePageState extends State<HomeScreen> {
                 bottom: MediaQuery.of(context).viewInsets.bottom,
               ),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 24,
+                ),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -488,24 +531,23 @@ class _HomePageState extends State<HomeScreen> {
                         "District",
                         selectedDistrict,
                         _districts,
-                        (val) =>
-                            setModalState(() => selectedDistrict = val!),
+                        (val) => setModalState(() => selectedDistrict = val!),
                       ),
                       const SizedBox(height: 16),
                       _filterDropdown(
                         "Sub-County",
                         selectedSubCounty,
                         _subCounties,
-                        (val) =>
-                            setModalState(() => selectedSubCounty = val!),
+                        (val) => setModalState(() => selectedSubCounty = val!),
                       ),
                       const SizedBox(height: 16),
-                      _filterDropdown(
-                        "Location",
-                        selectedLocation,
-                        ['All', 'Ntinda', 'Kisaasi', 'Naalya', 'Bweyogerere'],
-                        (val) => setModalState(() => selectedLocation = val!),
-                      ),
+                      _filterDropdown("Location", selectedLocation, [
+                        'All',
+                        'Ntinda',
+                        'Kisaasi',
+                        'Naalya',
+                        'Bweyogerere',
+                      ], (val) => setModalState(() => selectedLocation = val!)),
                       const SizedBox(height: 16),
                       Row(
                         children: [
@@ -537,8 +579,12 @@ class _HomePageState extends State<HomeScreen> {
                             applyFilters();
                           },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor:
-                                const Color.fromARGB(255, 169, 97, 14),
+                            backgroundColor: const Color.fromARGB(
+                              255,
+                              169,
+                              97,
+                              14,
+                            ),
                           ),
                           child: const Text(
                             "Apply Filters",
@@ -566,8 +612,9 @@ class _HomePageState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(30),
         borderSide: const BorderSide(color: Colors.brown),
       ),
-      floatingLabelStyle:
-          const TextStyle(color: Color.fromARGB(255, 169, 97, 14)),
+      floatingLabelStyle: const TextStyle(
+        color: Color.fromARGB(255, 169, 97, 14),
+      ),
     );
   }
 
@@ -587,12 +634,11 @@ class _HomePageState extends State<HomeScreen> {
         labelText: label,
         border: OutlineInputBorder(
           borderRadius: const BorderRadius.all(Radius.circular(10)),
-          borderSide: const BorderSide(
-            color: Color.fromARGB(255, 169, 97, 14),
-          ),
+          borderSide: const BorderSide(color: Color.fromARGB(255, 169, 97, 14)),
         ),
-        floatingLabelStyle:
-            const TextStyle(color: Color.fromARGB(255, 169, 97, 14)),
+        floatingLabelStyle: const TextStyle(
+          color: Color.fromARGB(255, 169, 97, 14),
+        ),
         focusedBorder: OutlineInputBorder(
           borderRadius: const BorderRadius.all(Radius.circular(10)),
           borderSide: const BorderSide(
@@ -612,7 +658,9 @@ class _HomePageState extends State<HomeScreen> {
   @override
   void dispose() {
     AuthService.instance.removeListener(_onAuthChanged);
-    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
+    SavedPropertiesController.instance.removeListener(
+      _onSavedPropertiesChanged,
+    );
     _scrollController.dispose();
     _reelScrollController.dispose();
     _disposeReelControllers();
@@ -778,7 +826,10 @@ class _HomePageState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildPropertyCard(Map<String, dynamic> property, {EdgeInsetsGeometry? margin}) {
+  Widget _buildPropertyCard(
+    Map<String, dynamic> property, {
+    EdgeInsetsGeometry? margin,
+  }) {
     return PropertyListingCard(
       property: property,
       margin: margin ?? const EdgeInsets.only(bottom: 24),
@@ -786,7 +837,9 @@ class _HomePageState extends State<HomeScreen> {
       onToggleSave: (id) => _toggleSaveProperty(property),
       onOpen: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: property)),
+        MaterialPageRoute(
+          builder: (_) => PropertyDetailsPage(property: property),
+        ),
       ),
     );
   }
@@ -807,178 +860,346 @@ class _HomePageState extends State<HomeScreen> {
           child: CustomScrollView(
             controller: _scrollController,
             slivers: [
-            SliverAppBar(
-              pinned: true,
-              centerTitle: false,
-              automaticallyImplyLeading: false,
-              backgroundColor: isDark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              toolbarHeight: 64,
-              titleSpacing: 0,
-              title: Padding(
-                padding: const EdgeInsets.only(left: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '$_greeting, $_homeName',
-                      style: GoogleFonts.manrope(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16),
+              SliverAppBar(
+                pinned: true,
+                centerTitle: false,
+                automaticallyImplyLeading: false,
+                backgroundColor: isDark
+                    ? const Color(0xFF12100D)
+                    : const Color(0xFFF7F2E9),
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                toolbarHeight: 64,
+                titleSpacing: 0,
+                title: Padding(
+                  padding: const EdgeInsets.only(left: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$_greeting, $_homeName',
+                        style: GoogleFonts.manrope(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: isDark
+                              ? const Color(0xFFF3ECE0)
+                              : const Color(0xFF1E1B16),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.location_on_outlined,
-                          size: 13,
-                          color: isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          _locationLabel,
-                          style: GoogleFonts.manrope(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 13,
+                            color: isDark
+                                ? const Color(0xFFDCBB6E)
+                                : const Color(0xFF85621D),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 20),
-                  child: IconButton(
-                    icon: Icon(Icons.notifications_none_rounded, color: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16)),
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NotificationsPage())),
-                    style: IconButton.styleFrom(backgroundColor: isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8), side: BorderSide(color: isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB))),
+                          const SizedBox(width: 3),
+                          Text(
+                            _locationLabel,
+                            style: GoogleFonts.manrope(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: isDark
+                                  ? const Color(0xFFA59C8C)
+                                  : const Color(0xFF6B6457),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Find your next home.', style: GoogleFonts.playfairDisplay(fontSize: 32, height: 1.1, fontWeight: FontWeight.w500, color: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16))),
-                  Text('Homes near $_locationLabel.', style: GoogleFonts.playfairDisplay(fontSize: 32, height: 1.1, fontWeight: FontWeight.w500, color: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ExplorePage())),
-                        child: Container(
-                          height: 52, padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(color: isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8), borderRadius: BorderRadius.circular(16), border: Border.all(color: isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB))),
-                          child: Row(children: [Icon(Icons.search, color: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457)), const SizedBox(width: 10), Expanded(child: Text('Search areas, streets, property names', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))))]),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 20),
+                    child: IconButton(
+                      icon: Icon(
+                        Icons.notifications_none_rounded,
+                        color: isDark
+                            ? const Color(0xFFF3ECE0)
+                            : const Color(0xFF1E1B16),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => NotificationsPage()),
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: isDark
+                            ? const Color(0xFF1C1915)
+                            : const Color(0xFFFFFDF8),
+                        side: BorderSide(
+                          color: isDark
+                              ? const Color(0xFF2E2922)
+                              : const Color(0xFFE5DCCB),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ExplorePage())),
-                      child: Container(width: 52, height: 52, decoration: BoxDecoration(color: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16), borderRadius: BorderRadius.circular(16)), child: Icon(Icons.tune, color: isDark ? const Color(0xFF12100D) : const Color(0xFFFFFDF8))),
-                    ),
-                  ]),
-                  const SizedBox(height: 16),
-                  SizedBox(height: 38, child: ListView(scrollDirection: Axis.horizontal, children: _propertyCategories.take(6).map((type) {
-                    final sel = selectedType == type;
-                    return Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
-                      showCheckmark: false,
-                      label: Text(type),
-                      selected: sel,
-                      onSelected: (_) { setState(() { selectedType = type; applyFilters(); }); },
-                      backgroundColor: isDark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8),
-                      selectedColor: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16),
-                      labelStyle: TextStyle(color: sel ? (isDark ? const Color(0xFF12100D) : const Color(0xFFFFFDF8)) : (isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457)), fontWeight: FontWeight.w500),
-                      side: BorderSide(color: sel ? Colors.transparent : (isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB))),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    ));
-                  }).toList())),
-                ]),
+                  ),
+                ],
               ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              sliver: isLoading
-                  ? SliverList(
-                      delegate: SliverChildListDelegate(
-                        List.generate(3, (_) => buildShimmerCard()),
-                      ),
-                    )
-                  : SliverList(
-                      delegate: SliverChildListDelegate([
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12, top: 8),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('Nearby properties', style: GoogleFonts.playfairDisplay(fontSize: 22, fontWeight: FontWeight.w500, color: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16))),
-                              TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ExplorePage())), child: Text('View all', style: TextStyle(color: isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D), fontWeight: FontWeight.w500))),
-                            ],
-                          ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Find your next home.',
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 32,
+                          height: 1.1,
+                          fontWeight: FontWeight.w500,
+                          color: isDark
+                              ? const Color(0xFFF3ECE0)
+                              : const Color(0xFF1E1B16),
                         ),
-                        ...displayedProperties.map((property) {
-                          return _buildPropertyCard(property);
-                        }),
-                        if (!isLoading && displayedProperties.isEmpty)
+                      ),
+                      Text(
+                        'Homes near $_locationLabel.',
+                        style: GoogleFonts.playfairDisplay(
+                          fontSize: 32,
+                          height: 1.1,
+                          fontWeight: FontWeight.w500,
+                          color: isDark
+                              ? const Color(0xFFA59C8C)
+                              : const Color(0xFF6B6457),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ExplorePage(),
+                                ),
+                              ),
+                              child: Container(
+                                height: 52,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF1C1915)
+                                      : const Color(0xFFFFFDF8),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? const Color(0xFF2E2922)
+                                        : const Color(0xFFE5DCCB),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.search,
+                                      color: isDark
+                                          ? const Color(0xFFA59C8C)
+                                          : const Color(0xFF6B6457),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Search areas, streets, property names',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFA59C8C)
+                                              : const Color(0xFF6B6457),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => ExplorePage()),
+                            ),
+                            child: Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFFF3ECE0)
+                                    : const Color(0xFF1E1B16),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Icon(
+                                Icons.tune,
+                                color: isDark
+                                    ? const Color(0xFF12100D)
+                                    : const Color(0xFFFFFDF8),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 38,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: _propertyCategories.take(6).map((type) {
+                            final sel = selectedType == type;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                showCheckmark: false,
+                                label: Text(type),
+                                selected: sel,
+                                onSelected: (_) {
+                                  setState(() {
+                                    selectedType = type;
+                                    applyFilters();
+                                  });
+                                },
+                                backgroundColor: isDark
+                                    ? const Color(0xFF1C1915)
+                                    : const Color(0xFFFFFDF8),
+                                selectedColor: isDark
+                                    ? const Color(0xFFF3ECE0)
+                                    : const Color(0xFF1E1B16),
+                                labelStyle: TextStyle(
+                                  color: sel
+                                      ? (isDark
+                                            ? const Color(0xFF12100D)
+                                            : const Color(0xFFFFFDF8))
+                                      : (isDark
+                                            ? const Color(0xFFA59C8C)
+                                            : const Color(0xFF6B6457)),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                side: BorderSide(
+                                  color: sel
+                                      ? Colors.transparent
+                                      : (isDark
+                                            ? const Color(0xFF2E2922)
+                                            : const Color(0xFFE5DCCB)),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                sliver: isLoading
+                    ? SliverList(
+                        delegate: SliverChildListDelegate(
+                          List.generate(3, (_) => buildShimmerCard()),
+                        ),
+                      )
+                    : SliverList(
+                        delegate: SliverChildListDelegate([
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
-                            child: Column(
+                            padding: const EdgeInsets.only(bottom: 12, top: 8),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Icon(
-                                  _loadFailed
-                                      ? Icons.cloud_off
-                                      : Icons.search_off,
-                                  size: 42,
-                                  color: Colors.grey,
-                                ),
-                                const SizedBox(height: 8),
                                 Text(
-                                  _loadFailed
-                                      ? "Couldn't reach the server."
-                                      : "No properties found.",
-                                  style: const TextStyle(color: Colors.grey),
+                                  'Recommended',
+                                  style: GoogleFonts.playfairDisplay(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? const Color(0xFFF3ECE0)
+                                        : const Color(0xFF1E1B16),
+                                  ),
                                 ),
-                                const SizedBox(height: 8),
                                 TextButton(
-                                  onPressed: () {
-                                    setState(() => isLoading = true);
-                                    loadInitialData();
-                                  },
-                                  child: const Text("Retry"),
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ExplorePage(),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'View all',
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? const Color(0xFFDCBB6E)
+                                          : const Color(0xFF85621D),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                        if (isLoadingMore)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
-                            child: Center(
-                              child: ZLoadingIndicator(
-                                size: 22,
-                                strokeWidth: 2,
-                                color: Color.fromARGB(255, 169, 97, 14),
+                          ...displayedProperties.map((property) {
+                            return _buildPropertyCard(property);
+                          }),
+                          if (!isLoading && displayedProperties.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 32),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    _loadFailed
+                                        ? Icons.cloud_off
+                                        : Icons.search_off,
+                                    size: 42,
+                                    color: Colors.grey,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _loadFailed
+                                        ? "Couldn't reach the server."
+                                        : "No properties found.",
+                                    style: const TextStyle(color: Colors.grey),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() => isLoading = true);
+                                      loadInitialData();
+                                    },
+                                    child: const Text("Retry"),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                      ]),
-                    ),
-            ),
-           ],
-         ),
-       ),
-     ),
+                          if (isLoadingMore)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: ZLoadingIndicator(
+                                  size: 22,
+                                  strokeWidth: 2,
+                                  color: Color.fromARGB(255, 169, 97, 14),
+                                ),
+                              ),
+                            ),
+                        ]),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-   }
- }
+  }
+}
 
 class _SearchHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _SearchHeaderDelegate({required this.child, required this.height});
@@ -991,8 +1212,11 @@ class _SearchHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      SizedBox(height: maxExtent, child: child);
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => SizedBox(height: maxExtent, child: child);
 
   @override
   bool shouldRebuild(covariant _SearchHeaderDelegate old) =>
@@ -1010,12 +1234,12 @@ class _BottomNavBar extends State<BottomNavBar> {
   int _selectedIndex = 0;
 
   List<Widget> get _pages => [
-        const HomeScreen(),
-        const SellPage(),
-        ReelsPage(active: _selectedIndex == 2),
-        const FavouritePage(),
-        const ProfilePage(),
-      ];
+    const HomeScreen(),
+    const SellPage(),
+    ReelsPage(active: _selectedIndex == 2),
+    const FavouritePage(),
+    const ProfilePage(),
+  ];
 
   @override
   void initState() {
@@ -1036,16 +1260,19 @@ class _BottomNavBar extends State<BottomNavBar> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _pages,
-      ),
+      backgroundColor: isDark
+          ? const Color(0xFF12100D)
+          : const Color(0xFFF7F2E9),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
 
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1C1915) : const Color(0xF2FFFDF8),
-          border: Border(top: BorderSide(color: isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB))),
+          border: Border(
+            top: BorderSide(
+              color: isDark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB),
+            ),
+          ),
         ),
         child: SafeArea(
           top: false,
@@ -1056,8 +1283,34 @@ class _BottomNavBar extends State<BottomNavBar> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Expanded(child: _navItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home', index: 0, activeColor: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16), inactiveColor: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))),
-                  Expanded(child: _navItem(icon: Icons.storefront_outlined, activeIcon: Icons.storefront, label: 'Sell', index: 1, activeColor: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16), inactiveColor: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))),
+                  Expanded(
+                    child: _navItem(
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      label: 'Home',
+                      index: 0,
+                      activeColor: isDark
+                          ? const Color(0xFFF3ECE0)
+                          : const Color(0xFF1E1B16),
+                      inactiveColor: isDark
+                          ? const Color(0xFFA59C8C)
+                          : const Color(0xFF6B6457),
+                    ),
+                  ),
+                  Expanded(
+                    child: _navItem(
+                      icon: Icons.storefront_outlined,
+                      activeIcon: Icons.storefront,
+                      label: 'Sell',
+                      index: 1,
+                      activeColor: isDark
+                          ? const Color(0xFFF3ECE0)
+                          : const Color(0xFF1E1B16),
+                      inactiveColor: isDark
+                          ? const Color(0xFFA59C8C)
+                          : const Color(0xFF6B6457),
+                    ),
+                  ),
                   Expanded(
                     child: GestureDetector(
                       onTap: () => _onTapped(2),
@@ -1065,23 +1318,78 @@ class _BottomNavBar extends State<BottomNavBar> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 50, height: 50,
+                            width: 50,
+                            height: 50,
                             decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF2A241C) : const Color(0xFF1E1B16),
+                              color: isDark
+                                  ? const Color(0xFF2A241C)
+                                  : const Color(0xFF1E1B16),
                               shape: BoxShape.circle,
-                              boxShadow: [BoxShadow(color: const Color(0xFF1E1B16).withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10))],
-                              border: Border.all(color: isDark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9), width: 4),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF1E1B16,
+                                  ).withValues(alpha: 0.35),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF12100D)
+                                    : const Color(0xFFF7F2E9),
+                                width: 4,
+                              ),
                             ),
-                            child: const Icon(Icons.play_arrow_rounded, color: Color(0xFFC9A24A), size: 26),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: Color(0xFFC9A24A),
+                              size: 26,
+                            ),
                           ),
                           const SizedBox(height: 3),
-                          Text('Reels', style: TextStyle(color: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457), fontSize: 10, fontWeight: FontWeight.w500)),
+                          Text(
+                            'Reels',
+                            style: TextStyle(
+                              color: isDark
+                                  ? const Color(0xFFA59C8C)
+                                  : const Color(0xFF6B6457),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ),
-                  Expanded(child: _navItem(icon: Icons.favorite_border_rounded, activeIcon: Icons.favorite_rounded, label: 'Saved', index: 3, activeColor: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16), inactiveColor: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))),
-                  Expanded(child: _navItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile', index: 4, activeColor: isDark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16), inactiveColor: isDark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457))),
+                  Expanded(
+                    child: _navItem(
+                      icon: Icons.favorite_border_rounded,
+                      activeIcon: Icons.favorite_rounded,
+                      label: 'Saved',
+                      index: 3,
+                      activeColor: isDark
+                          ? const Color(0xFFF3ECE0)
+                          : const Color(0xFF1E1B16),
+                      inactiveColor: isDark
+                          ? const Color(0xFFA59C8C)
+                          : const Color(0xFF6B6457),
+                    ),
+                  ),
+                  Expanded(
+                    child: _navItem(
+                      icon: Icons.person_outline_rounded,
+                      activeIcon: Icons.person_rounded,
+                      label: 'Profile',
+                      index: 4,
+                      activeColor: isDark
+                          ? const Color(0xFFF3ECE0)
+                          : const Color(0xFF1E1B16),
+                      inactiveColor: isDark
+                          ? const Color(0xFFA59C8C)
+                          : const Color(0xFF6B6457),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1091,7 +1399,14 @@ class _BottomNavBar extends State<BottomNavBar> {
     );
   }
 
-  Widget _navItem({required IconData icon, required IconData activeIcon, required String label, required int index, required Color activeColor, required Color inactiveColor}) {
+  Widget _navItem({
+    required IconData icon,
+    required IconData activeIcon,
+    required String label,
+    required int index,
+    required Color activeColor,
+    required Color inactiveColor,
+  }) {
     final selected = _selectedIndex == index;
     final color = selected ? activeColor : inactiveColor;
     return InkWell(
@@ -1103,9 +1418,23 @@ class _BottomNavBar extends State<BottomNavBar> {
           children: [
             Icon(selected ? activeIcon : icon, color: color, size: 24),
             const SizedBox(height: 4),
-            Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w500)),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             const SizedBox(height: 4),
-            Container(width: 4, height: 4, decoration: BoxDecoration(color: selected ? const Color(0xFFC9A24A) : Colors.transparent, shape: BoxShape.circle)),
+            Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFFC9A24A) : Colors.transparent,
+                shape: BoxShape.circle,
+              ),
+            ),
           ],
         ),
       ),

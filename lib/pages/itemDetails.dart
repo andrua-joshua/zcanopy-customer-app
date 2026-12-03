@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -69,27 +69,28 @@ String? _videoFrom(Map<String, dynamic> m) {
   return s.isEmpty ? null : s;
 }
 
-_Variant _variantFrom(Map<String, dynamic> m,
-    {required Map<String, dynamic> parent, required int index}) {
+_Variant _variantFrom(
+  Map<String, dynamic> m, {
+  required Map<String, dynamic> parent,
+  required int index,
+}) {
   final name = (m['name'] ?? m['unit'] ?? m['subTitle'] ?? 'Standard')
       .toString()
       .trim();
   var beds = (m['beds'] ?? m['bedrooms']).toString();
   var baths = (m['baths'] ?? m['bathrooms']).toString();
-  var area = (m['area'] ??
-          m['measurement'] ??
-          m['areaSqm'] ??
-          m['size'] ??
-          m['sqft'])
-      .toString();
+  var area =
+      (m['area'] ?? m['measurement'] ?? m['areaSqm'] ?? m['size'] ?? m['sqft'])
+          .toString();
   if (beds.isEmpty || beds == 'null') beds = '—';
   if (baths.isEmpty || baths == 'null') baths = '—';
   if (area.isEmpty || area == 'null') area = '—';
 
   final images = _imagesFrom(m);
   final video = _videoFrom(m) ?? _videoFrom(parent);
-  final desc =
-      (m['description'] ?? parent['description'] ?? '').toString().trim();
+  final desc = (m['description'] ?? parent['description'] ?? '')
+      .toString()
+      .trim();
 
   return _Variant(
     name: name,
@@ -109,11 +110,13 @@ List<_Variant> _buildVariants(Map<String, dynamic> p) {
     final list = raw.whereType<Map>();
     final variants = <_Variant>[];
     for (var i = 0; i < list.length; i++) {
-      variants.add(_variantFrom(
-        Map<String, dynamic>.from(list.elementAt(i)),
-        parent: p,
-        index: i,
-      ));
+      variants.add(
+        _variantFrom(
+          Map<String, dynamic>.from(list.elementAt(i)),
+          parent: p,
+          index: i,
+        ),
+      );
     }
     if (variants.isNotEmpty) return variants;
   }
@@ -133,20 +136,22 @@ const Set<String> _paidBookingStatuses = {
 };
 
 bool _bookingHasPaid(Map<String, dynamic> booking) {
-  final status = (booking['status'] ??
-          booking['bookingStatus'] ??
-          booking['paymentStatus'] ??
-          booking['transactionStatus'] ??
-          booking['state'] ??
-          '')
-      .toString()
-      .toLowerCase()
-      .trim();
+  final status =
+      (booking['status'] ??
+              booking['bookingStatus'] ??
+              booking['paymentStatus'] ??
+              booking['transactionStatus'] ??
+              booking['state'] ??
+              '')
+          .toString()
+          .toLowerCase()
+          .trim();
   return _paidBookingStatuses.contains(status);
 }
 
 String? _bookingPropertyId(Map<String, dynamic> booking) {
-  final value = booking['propertyId'] ??
+  final value =
+      booking['propertyId'] ??
       booking['property_id'] ??
       booking['itemID'] ??
       booking['houseId'] ??
@@ -228,8 +233,10 @@ class _PropData {
     required this.listingKind,
   });
 
-  factory _PropData.fromMap(Map<String, dynamic> p,
-      {required PropertyDetailsPage widget}) {
+  factory _PropData.fromMap(
+    Map<String, dynamic> p, {
+    required PropertyDetailsPage widget,
+  }) {
     final variants = _buildVariants(p);
     final media = <_Media>[];
     for (var i = 0; i < variants.length; i++) {
@@ -247,7 +254,10 @@ class _PropData {
 
     final extraRaw = p['extraFeatures'];
     final extra = extraRaw is List
-        ? extraRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        ? extraRaw
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
         : <Map<String, dynamic>>[];
 
     final ml = p['mapLocation'];
@@ -262,17 +272,18 @@ class _PropData {
     final ratingCount = p['ratingCount'] ?? p['totalRatings'];
     final brokerRating = p['brokerRating'] ?? widget.brokerRating;
 
-    final ltRaw = (p['listingType'] ??
-            p['listing_type'] ??
-            p['listingKind'] ??
-            p['purpose'] ??
-            p['offerType'] ??
-            p['transactionType'] ??
-            p['listingCategory'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
+    final ltRaw =
+        (p['listingType'] ??
+                p['listing_type'] ??
+                p['listingKind'] ??
+                p['purpose'] ??
+                p['offerType'] ??
+                p['transactionType'] ??
+                p['listingCategory'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
     String listingKind = '';
     if (ltRaw.contains('rent')) {
       listingKind = 'rent';
@@ -286,18 +297,19 @@ class _PropData {
     final listingType = listingKind == 'rent'
         ? 'For Rent'
         : listingKind == 'sale'
-            ? 'For Sale'
-            : '';
+        ? 'For Sale'
+        : '';
 
     return _PropData(
       id: (p['id'] ?? p['itemID'] ?? widget.itemID).toString(),
-      title:
-          (p['name'] ?? p['propertyTitle'] ?? p['title'] ?? 'Property').toString(),
+      title: (p['name'] ?? p['propertyTitle'] ?? p['title'] ?? 'Property')
+          .toString(),
       type: (p['type'] ?? 'Apartment').toString(),
       location: (p['location'] ?? p['area'] ?? '').toString(),
       status: (p['status'] ?? 'Available').toString(),
       description:
-          (p['description'] ?? p['about'] ?? 'No description provided.').toString(),
+          (p['description'] ?? p['about'] ?? 'No description provided.')
+              .toString(),
       price: p['price'],
       rating: rating is num ? rating.toDouble() : null,
       ratingCount: ratingCount is num ? ratingCount.round() : 0,
@@ -307,11 +319,11 @@ class _PropData {
       media: media,
       brokerCode: (p['brokerCode'] ?? widget.brokerCode ?? '').toString(),
       brokerName: (p['brokerName'] ?? widget.brokerName ?? 'Broker').toString(),
-      brokerPhone:
-          (p['brokerPhone'] ?? widget.brokerPhone ?? '+256700000000').toString(),
+      brokerPhone: (p['brokerPhone'] ?? widget.brokerPhone ?? '+256700000000')
+          .toString(),
       brokerRating: brokerRating is num ? brokerRating.toDouble() : null,
-      bookingFee: num.tryParse(p['brokerBookingFee']?.toString() ?? '') ??
-          20000,
+      bookingFee:
+          num.tryParse(p['brokerBookingFee']?.toString() ?? '') ?? 20000,
       listingType: listingType,
       listingKind: listingKind,
     );
@@ -329,6 +341,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   int _activeVariant = 0;
   bool _revealContact = false;
   bool _isFavorited = false;
+  bool _viewRecorded = false;
 
   @override
   void initState() {
@@ -339,9 +352,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final prop = widget.property;
     if (prop != null) {
       _model = _PropData.fromMap(prop, widget: widget);
-      _revealContact = widget.revealContact || _paidAccessIds().contains(_model!.id);
+      _revealContact =
+          widget.revealContact || _paidAccessIds().contains(_model!.id);
       _loading = false;
       _refreshAccessPayment();
+      _recordView();
     } else {
       _fetchRemote();
     }
@@ -349,7 +364,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
 
   @override
   void dispose() {
-    SavedPropertiesController.instance.removeListener(_onSavedPropertiesChanged);
+    SavedPropertiesController.instance.removeListener(
+      _onSavedPropertiesChanged,
+    );
     _pageController.dispose();
     super.dispose();
   }
@@ -364,7 +381,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   List<String> _paidAccessIds() {
-    final raw = database.get('propertyAccessPayments', defaultValue: <dynamic>[]);
+    final raw = database.get(
+      'propertyAccessPayments',
+      defaultValue: <dynamic>[],
+    );
     if (raw is! List) return const <String>[];
     return raw.map((e) => e.toString()).toList();
   }
@@ -375,13 +395,27 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     database.put('propertyAccessPayments', ids.toList());
   }
 
+  Future<void> _recordView() async {
+    final model = _model;
+    if (_viewRecorded || model == null || model.id.trim().isEmpty) return;
+    _viewRecorded = true;
+    try {
+      await GatewayApi().recordPropertyView(
+        propertyId: model.id,
+        source: 'mobile_details',
+      );
+    } catch (_) {}
+  }
+
   void _rememberBooking(_PropData model, String code) {
     final raw = List<dynamic>.from(
       database.get('userBookings', defaultValue: <dynamic>[]) as List,
     );
     final id = code.toString();
-    if (raw.any((e) =>
-        e is Map && (e['id'] ?? e['transactionCode'] ?? '').toString() == id)) {
+    if (raw.any(
+      (e) =>
+          e is Map && (e['id'] ?? e['transactionCode'] ?? '').toString() == id,
+    )) {
       return;
     }
     final image = model.media.isNotEmpty ? model.media.first.url : '';
@@ -419,9 +453,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       final paid = raw
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
-          .any((booking) =>
-              _bookingPropertyId(booking) == model.id &&
-              _bookingHasPaid(booking));
+          .any(
+            (booking) =>
+                _bookingPropertyId(booking) == model.id &&
+                _bookingHasPaid(booking),
+          );
       if (paid) {
         _rememberPaidAccess(model.id);
         if (mounted && !_revealContact) {
@@ -444,8 +480,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         brokerCode: model.brokerCode,
         imageUrl:
             model.media.isNotEmpty && model.media.first.type == _MediaType.image
-                ? model.media.first.url
-                : '',
+            ? model.media.first.url
+            : '',
         price: model.price is num ? model.price as num : 0,
       );
     } catch (_) {
@@ -467,12 +503,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       if (data.isNotEmpty && data['id'] != null && mounted) {
         setState(() {
           _model = _PropData.fromMap(normalizeProperty(data), widget: widget);
-          _revealContact = widget.revealContact ||
-              _paidAccessIds().contains(_model!.id);
+          _revealContact =
+              widget.revealContact || _paidAccessIds().contains(_model!.id);
           _loading = false;
           _loadFailed = false;
         });
         _refreshAccessPayment();
+        _recordView();
         return;
       }
       if (mounted) {
@@ -540,9 +577,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final loc = _model!.mapLocation;
     final uri = loc != null
         ? Uri.parse(
-            'https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}')
+            'https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}',
+          )
         : Uri.parse(
-            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(_model!.location)}');
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(_model!.location)}',
+          );
     await _tryLaunch(uri);
   }
 
@@ -572,55 +611,60 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
       'location': model.location,
       'price': v.price ?? model.price,
       'bookingFee': model.bookingFee,
-      'description':
-          v.description.isNotEmpty ? v.description : model.description,
+      'description': v.description.isNotEmpty
+          ? v.description
+          : model.description,
       'brokerName': model.brokerName,
     };
     await PaymentSheet.show(
       context,
       property: property,
-      onSubmit: ({
-        required String phone,
-        required String email,
-        required String amount,
-      }) async {
-        try {
-          final result = await GatewayApi().initiatePropertyAccessPayment(
-            propertyId: model.id,
-            customerPhone: phone,
-            customerEmail: email,
-            amount: model.bookingFee,
-            reason: 'property_access',
-          );
-          final code = result['bookingCode'] ??
-              result['booking_code'] ??
-              result['accessCode'];
-          _rememberPaidAccess(model.id);
-          _rememberBooking(model, (code ?? '').toString());
-          if (!mounted) return;
-          setState(() => _revealContact = true);
-          if (code != null && code.toString().isNotEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Booking requested. Code: $code'),
-                duration: const Duration(seconds: 6),
-              ),
-            );
-          }
-        } on ApiException catch (e) {
-          print('Booking request error: ${e.message}');
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message)),
-          );
-        } catch (e) {
-          print('Booking request error: $e');
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Booking failed. Please try again.')),
-          );
-        }
-      },
+      onSubmit:
+          ({
+            required String phone,
+            required String email,
+            required String amount,
+          }) async {
+            try {
+              final result = await GatewayApi().initiatePropertyAccessPayment(
+                propertyId: model.id,
+                customerPhone: phone,
+                customerEmail: email,
+                amount: model.bookingFee,
+                reason: 'property_access',
+              );
+              final code =
+                  result['bookingCode'] ??
+                  result['booking_code'] ??
+                  result['accessCode'];
+              _rememberPaidAccess(model.id);
+              _rememberBooking(model, (code ?? '').toString());
+              if (!mounted) return;
+              setState(() => _revealContact = true);
+              if (code != null && code.toString().isNotEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Booking requested. Code: $code'),
+                    duration: const Duration(seconds: 6),
+                  ),
+                );
+              }
+            } on ApiException catch (e) {
+              print('Booking request error: ${e.message}');
+              if (!mounted) return;
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(e.message)));
+            } catch (e) {
+              print('Booking request error: $e');
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Booking failed. Please try again.'),
+                ),
+              );
+            }
+          },
     );
   }
 
@@ -656,12 +700,17 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off_outlined,
-                    size: 48, color: Colors.grey),
+                const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 48,
+                  color: Colors.grey,
+                ),
                 const SizedBox(height: 12),
-                Text(_loadFailed
-                    ? 'Could not load this property.'
-                    : 'Property not found.'),
+                Text(
+                  _loadFailed
+                      ? 'Could not load this property.'
+                      : 'Property not found.',
+                ),
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () {
@@ -683,68 +732,78 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final v = _variant;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).brightness==Brightness.dark ? const Color(0xFF12100D) : const Color(0xFFF7F2E9),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF12100D)
+          : const Color(0xFFF7F2E9),
       body: SafeArea(
         left: false,
         right: false,
         bottom: false,
         child: CustomScrollView(
           slivers: [
-          _HeroSliver(
-            media: model.media,
-            controller: _pageController,
-            activePage: _heroPage,
-            onPageChanged: (i) => setState(() => _heroPage = i),
-            onOpenAt: _openViewer,
-            onShare: _shareProperty,
-          ),
-          SliverToBoxAdapter(
-            child: _TitleCard(
-              model: model,
-              price: formatUgx(v.price),
-              isFavorited: _isFavorited,
-              onFavorite: _toggleSave,
-              onShare: _shareProperty,
-              onVariantSelected:
-                  model.variants.length > 1 ? _selectVariant : null,
-              activeVariant: _activeVariant,
-            ),
-          ),
-          SliverToBoxAdapter(child: _FeatureStrip(features: _buildFeatures(model, v))),
-          SliverToBoxAdapter(
-            child: _MediaStrip(
+            _HeroSliver(
               media: model.media,
-              active: _heroPage,
+              controller: _pageController,
+              activePage: _heroPage,
+              onPageChanged: (i) => setState(() => _heroPage = i),
               onOpenAt: _openViewer,
+              onShare: _shareProperty,
             ),
-          ),
-          SliverToBoxAdapter(
-            child: _DescriptionCard(
-              description:
-                  v.description.isNotEmpty ? v.description : model.description,
+            SliverToBoxAdapter(
+              child: _TitleCard(
+                model: model,
+                price: formatUgx(v.price),
+                isFavorited: _isFavorited,
+                onFavorite: _toggleSave,
+                onShare: _shareProperty,
+                onVariantSelected: model.variants.length > 1
+                    ? _selectVariant
+                    : null,
+                activeVariant: _activeVariant,
+              ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: _LocationCard(model: model, revealContact: _revealContact, onOpenMaps: _openInMaps),
-          ),
-          SliverToBoxAdapter(
-            child: _BrokerCard(
-              model: model,
-              onTap: _openBrokerPage,
-              onWhatsApp: _launchWhatsApp,
-              onCall: _callBroker,
-              revealContact: _revealContact,
+            SliverToBoxAdapter(
+              child: _FeatureStrip(features: _buildFeatures(model, v)),
             ),
-          ),
-          if (model.id.isNotEmpty)
-            SliverToBoxAdapter(child: _ReviewsCard(propertyId: model.id)),
-          SliverToBoxAdapter(
-            child: _SimilarProperties(
-              currentId: model.id,
-              currentType: model.type,
-              currentListingKind: model.listingKind,
+            SliverToBoxAdapter(
+              child: _MediaStrip(
+                media: model.media,
+                active: _heroPage,
+                onOpenAt: _openViewer,
+              ),
             ),
-          ),
+            SliverToBoxAdapter(
+              child: _DescriptionCard(
+                description: v.description.isNotEmpty
+                    ? v.description
+                    : model.description,
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: _LocationCard(
+                model: model,
+                revealContact: _revealContact,
+                onOpenMaps: _openInMaps,
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: _BrokerCard(
+                model: model,
+                onTap: _openBrokerPage,
+                onWhatsApp: _launchWhatsApp,
+                onCall: _callBroker,
+                revealContact: _revealContact,
+              ),
+            ),
+            if (model.id.isNotEmpty)
+              SliverToBoxAdapter(child: _ReviewsCard(propertyId: model.id)),
+            SliverToBoxAdapter(
+              child: _SimilarProperties(
+                currentId: model.id,
+                currentType: model.type,
+                currentListingKind: model.listingKind,
+              ),
+            ),
             const SliverToBoxAdapter(child: SizedBox(height: 16)),
           ],
         ),
@@ -782,7 +841,7 @@ class _HeroSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = media.length;
-   
+
     return SliverToBoxAdapter(
       child: Stack(
         children: [
@@ -796,16 +855,52 @@ class _HeroSliver extends StatelessWidget {
                 onPageChanged: onPageChanged,
                 itemBuilder: (context, i) {
                   final m = media[i];
-                  return m.type == _MediaType.image ? _HeroImageSlide(url: m.url) : _VideoCoverSlide(url: m.url);
+                  return m.type == _MediaType.image
+                      ? _HeroImageSlide(url: m.url)
+                      : _VideoCoverSlide(url: m.url);
                 },
               ),
             ),
           ),
-          Positioned(top: 12, left: 12, child: _RoundIconButton(icon: Icons.arrow_back, onTap: () => Navigator.maybePop(context))),
-          Positioned(top: 12, right: 12, child: Row(children: [
-            _RoundIconButton(icon: Icons.ios_share_outlined, onTap: onShare),
-          ])),
-          Positioned(bottom: 16, right: 16, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xB31E1B16), borderRadius: BorderRadius.circular(999)), child: Text('${activePage + 1} / $count', style: const TextStyle(color: Color(0xFFFFFDF8), fontSize: 11, fontWeight: FontWeight.w500)))),
+          Positioned(
+            top: 12,
+            left: 12,
+            child: _RoundIconButton(
+              icon: Icons.arrow_back,
+              onTap: () => Navigator.maybePop(context),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: Row(
+              children: [
+                _RoundIconButton(
+                  icon: Icons.ios_share_outlined,
+                  onTap: onShare,
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            bottom: 16,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xB31E1B16),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${activePage + 1} / $count',
+                style: const TextStyle(
+                  color: Color(0xFFFFFDF8),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -855,11 +950,7 @@ class _HeroGradientOverlay extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Colors.black26,
-            Colors.transparent,
-            Colors.black38,
-          ],
+          colors: [Colors.black26, Colors.transparent, Colors.black38],
         ),
       ),
     );
@@ -900,7 +991,9 @@ class _MediaPlaceholder extends StatelessWidget {
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(
-                    strokeWidth: 2.5, color: _primary),
+                  strokeWidth: 2.5,
+                  color: _primary,
+                ),
               ),
             ],
           ],
@@ -982,28 +1075,109 @@ class _TitleCard extends StatelessWidget {
     final goldDeep = isDark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
     final sage = isDark ? const Color(0xFF89B095) : const Color(0xFF5E7A66);
     final sageSoft = isDark ? const Color(0xFF1C2A23) : const Color(0xFFEAF1EC);
-    final champagne = isDark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
+    final champagne = isDark
+        ? const Color(0xFF2A241C)
+        : const Color(0xFFEFE4CC);
     final available = model.status.toLowerCase() != 'booked';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: available ? sageSoft : champagne, borderRadius: BorderRadius.circular(999)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [Container(width: 6, height: 6, decoration: BoxDecoration(color: available ? sage : goldDeep, shape: BoxShape.circle)), const SizedBox(width: 6), Text(available ? 'Available' : 'Booked', style: TextStyle(color: available ? sage : goldDeep, fontSize: 11, fontWeight: FontWeight.w500))])),
-          const SizedBox(width: 8),
-          Icon(Icons.location_on_outlined, size: 14, color: muted),
-          const SizedBox(width: 2),
-          Expanded(child: Text(model.location.isEmpty ? 'Location on request' : '${model.location}, Kampala', style: TextStyle(color: muted, fontSize: 13), overflow: TextOverflow.ellipsis)),
-          IconButton(onPressed: onFavorite, icon: Icon(isFavorited ? Icons.favorite : Icons.favorite_border, color: isFavorited ? const Color(0xFFB45454) : muted)),
-        ]),
-        Text(model.title, style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.w500, height: 1.15, color: ink)),
-        const SizedBox(height: 8),
-        RichText(text: TextSpan(style: GoogleFonts.playfairDisplay(color: ink, fontSize: 26, fontWeight: FontWeight.w600), children: [
-          TextSpan(text: price),
-          TextSpan(text: ' per month', style: GoogleFonts.manrope(color: muted, fontSize: 14, fontWeight: FontWeight.w400)),
-        ])),
-        if (model.rating != null) ...[const SizedBox(height: 10), _RatingRow(rating: model.rating!.toDouble(), count: model.ratingCount, textColor: muted)],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: available ? sageSoft : champagne,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: available ? sage : goldDeep,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      available ? 'Available' : 'Booked',
+                      style: TextStyle(
+                        color: available ? sage : goldDeep,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.location_on_outlined, size: 14, color: muted),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  model.location.isEmpty
+                      ? 'Location on request'
+                      : '${model.location}, Kampala',
+                  style: TextStyle(color: muted, fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                onPressed: onFavorite,
+                icon: Icon(
+                  isFavorited ? Icons.favorite : Icons.favorite_border,
+                  color: isFavorited ? const Color(0xFFB45454) : muted,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            model.title,
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 28,
+              fontWeight: FontWeight.w500,
+              height: 1.15,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          RichText(
+            text: TextSpan(
+              style: GoogleFonts.playfairDisplay(
+                color: ink,
+                fontSize: 26,
+                fontWeight: FontWeight.w600,
+              ),
+              children: [
+                TextSpan(text: price),
+                TextSpan(
+                  text: ' per month',
+                  style: GoogleFonts.manrope(
+                    color: muted,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (model.rating != null) ...[
+            const SizedBox(height: 10),
+            _RatingRow(
+              rating: model.rating!.toDouble(),
+              count: model.ratingCount,
+              textColor: muted,
+            ),
+          ],
 
           if (onVariantSelected != null) ...[
             const SizedBox(height: 14),
@@ -1114,9 +1288,7 @@ class _VariantChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: active ? _primary : Colors.grey.shade400,
-            ),
+            border: Border.all(color: active ? _primary : Colors.grey.shade400),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1133,9 +1305,7 @@ class _VariantChip extends StatelessWidget {
               Text(
                 price,
                 style: TextStyle(
-                  color: active
-                      ? Colors.white70
-                      : context.appMutedTextColor,
+                  color: active ? Colors.white70 : context.appMutedTextColor,
                   fontSize: 11,
                 ),
               ),
@@ -1174,10 +1344,7 @@ class _RatingRow extends StatelessWidget {
         ),
         if (count > 0) ...[
           const SizedBox(width: 6),
-          Text(
-            '($count)',
-            style: TextStyle(color: textColor, fontSize: 12),
-          ),
+          Text('($count)', style: TextStyle(color: textColor, fontSize: 12)),
         ],
       ],
     );
@@ -1209,15 +1376,36 @@ class _FeatureStrip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: line), bottom: BorderSide(color: line))),
-        child: Row(children: [for (var i = 0; i < features.length; i++) ...[
-          Expanded(child: Column(children: [
-            Icon(features[i].icon, color: goldDeep, size: 18),
-            const SizedBox(height: 4),
-            Text(features[i].label, style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600)),
-          ])),
-          if (i != features.length - 1) Container(width: 1, height: 34, color: line),
-        ]]),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: line),
+            bottom: BorderSide(color: line),
+          ),
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < features.length; i++) ...[
+              Expanded(
+                child: Column(
+                  children: [
+                    Icon(features[i].icon, color: goldDeep, size: 18),
+                    const SizedBox(height: 4),
+                    Text(
+                      features[i].label,
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (i != features.length - 1)
+                Container(width: 1, height: 34, color: line),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1366,11 +1554,24 @@ class _DescriptionCard extends StatelessWidget {
     final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('About this home', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
-        const SizedBox(height: 8),
-        Text(description, style: TextStyle(fontSize: 15, height: 1.6, color: muted)),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'About this home',
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 20,
+              fontWeight: FontWeight.w500,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            description,
+            style: TextStyle(fontSize: 15, height: 1.6, color: muted),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1424,23 +1625,127 @@ class _LocationCard extends StatelessWidget {
     final locked = !revealContact || model.mapLocation == null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Location', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink)),
-        const SizedBox(height: 12),
-        Container(decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)), child: Column(children: [
-          Padding(padding: const EdgeInsets.all(16), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(width: 36, height: 36, decoration: BoxDecoration(color: champagne, shape: BoxShape.circle), child: Icon(Icons.location_on_outlined, size: 16, color: goldDeep)),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(model.location.isEmpty ? 'Location on request' : '${model.location}, Nakawa Division', style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Row(children: [Icon(Icons.lock_outline, size: 12, color: muted), const SizedBox(width: 4), Expanded(child: Text('Exact address shared once your tour is booked', style: TextStyle(color: muted, fontSize: 13)))]),
-            ])),
-          ])),
-          if (!locked) SizedBox(height: 160, child: GoogleMap(initialCameraPosition: CameraPosition(target: model.mapLocation!, zoom: 14), markers: {marker(model.mapLocation!)}, myLocationEnabled: false)),
-          InkWell(onTap: onOpenMaps, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(border: Border(top: BorderSide(color: line))), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.navigation_outlined, size: 16, color: ink), const SizedBox(width: 8), Text('Open in Google Maps', style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w500))]))),
-        ])),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Location',
+            style: GoogleFonts.playfairDisplay(
+              fontSize: 20,
+              fontWeight: FontWeight.w500,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: paper,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: line),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: champagne,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 16,
+                          color: goldDeep,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              model.location.isEmpty
+                                  ? 'Location on request'
+                                  : '${model.location}, Nakawa Division',
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.lock_outline,
+                                  size: 12,
+                                  color: muted,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Exact address shared once your tour is booked',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!locked)
+                  SizedBox(
+                    height: 160,
+                    child: GoogleMap(
+                      initialCameraPosition: CameraPosition(
+                        target: model.mapLocation!,
+                        zoom: 14,
+                      ),
+                      markers: {marker(model.mapLocation!)},
+                      myLocationEnabled: false,
+                    ),
+                  ),
+                InkWell(
+                  onTap: onOpenMaps,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: line)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.navigation_outlined, size: 16, color: ink),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Open in Google Maps',
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1528,8 +1833,11 @@ class _BrokerCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          const Icon(Icons.verified,
-                              color: Color(0xFF1B9E48), size: 14),
+                          const Icon(
+                            Icons.verified,
+                            color: Color(0xFF1B9E48),
+                            size: 14,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             'Verified broker',
@@ -1537,12 +1845,14 @@ class _BrokerCard extends StatelessWidget {
                           ),
                           if (model.brokerRating != null) ...[
                             const SizedBox(width: 8),
-                            const Icon(Icons.star_rate_rounded,
-                                color: Colors.amber, size: 15),
+                            const Icon(
+                              Icons.star_rate_rounded,
+                              color: Colors.amber,
+                              size: 15,
+                            ),
                             Text(
                               model.brokerRating!.toStringAsFixed(1),
-                              style:
-                                  TextStyle(color: muted, fontSize: 12),
+                              style: TextStyle(color: muted, fontSize: 12),
                             ),
                           ],
                         ],
@@ -1590,8 +1900,10 @@ class _BrokerCard extends StatelessWidget {
             else
               Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: context.appChampagne,
                   borderRadius: BorderRadius.circular(12),
@@ -1599,14 +1911,20 @@ class _BrokerCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.lock_outline,
-                        size: 16, color: context.appGoldDeep),
+                    Icon(
+                      Icons.lock_outline,
+                      size: 16,
+                      color: context.appGoldDeep,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Pay the tour fee to reveal broker contact',
-                        style:
-                            TextStyle(color: muted, fontSize: 12, height: 1.4),
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
                       ),
                     ),
                   ],
@@ -1659,8 +1977,9 @@ class _ReviewsCardState extends State<_ReviewsCard> {
 
   Future<void> _loadComments() async {
     try {
-      final data = await GatewayApi()
-          .getPropertyComments(propertyId: widget.propertyId);
+      final data = await GatewayApi().getPropertyComments(
+        propertyId: widget.propertyId,
+      );
       final list = data['comments'] ?? data['data'] ?? [];
       if (list is List && mounted) {
         setState(() {
@@ -1681,9 +2000,7 @@ class _ReviewsCardState extends State<_ReviewsCard> {
   void _openAll() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => _AllReviewsPage(comments: _comments),
-      ),
+      MaterialPageRoute(builder: (_) => _AllReviewsPage(comments: _comments)),
     );
   }
 
@@ -1697,16 +2014,65 @@ class _ReviewsCardState extends State<_ReviewsCard> {
     final shown = _comments.take(5).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-      child: Container(padding: const EdgeInsets.only(top: 24), decoration: BoxDecoration(border: Border(top: BorderSide(color: line))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('Reviews', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink))),
-          if (_comments.length > 5) GestureDetector(onTap: _openAll, child: Text('View all', style: TextStyle(color: goldDeep, fontSize: 13, fontWeight: FontWeight.w500))),
-        ]),
-        const SizedBox(height: 8),
-        if (!_loaded) const Padding(padding: EdgeInsets.all(8), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: _primary))))
-        else if (shown.isEmpty) Text('No reviews yet. Toured this home? Be the first to share how it went.', style: TextStyle(color: muted, fontSize: 14))
-        else for (final c in shown) _CommentTile(comment: c),
-      ])),
+      child: Container(
+        padding: const EdgeInsets.only(top: 24),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: line)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Reviews',
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w500,
+                      color: ink,
+                    ),
+                  ),
+                ),
+                if (_comments.length > 5)
+                  GestureDetector(
+                    onTap: _openAll,
+                    child: Text(
+                      'View all',
+                      style: TextStyle(
+                        color: goldDeep,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!_loaded)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _primary,
+                    ),
+                  ),
+                ),
+              )
+            else if (shown.isEmpty)
+              Text(
+                'No reviews yet. Toured this home? Be the first to share how it went.',
+                style: TextStyle(color: muted, fontSize: 14),
+              )
+            else
+              for (final c in shown) _CommentTile(comment: c),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1718,9 +2084,7 @@ class _AllReviewsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('All Reviews'),
-      ),
+      appBar: AppBar(title: const Text('All Reviews')),
       body: ListView.separated(
         padding: const EdgeInsets.all(12),
         itemCount: comments.length,
@@ -1759,7 +2123,9 @@ class _CommentTile extends StatelessWidget {
             child: Text(
               name.isEmpty ? '?' : name[0].toUpperCase(),
               style: const TextStyle(
-                  color: _primary, fontWeight: FontWeight.w700),
+                color: _primary,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -1773,18 +2139,22 @@ class _CommentTile extends StatelessWidget {
                       child: Text(
                         name,
                         style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     if (rating is num)
                       Row(
                         children: [
-                          const Icon(Icons.star_rate_rounded,
-                              color: Colors.amber, size: 14),
+                          const Icon(
+                            Icons.star_rate_rounded,
+                            color: Colors.amber,
+                            size: 14,
+                          ),
                           Text(
                             rating.toStringAsFixed(1),
-                            style:
-                                TextStyle(color: muted, fontSize: 11),
+                            style: TextStyle(color: muted, fontSize: 11),
                           ),
                         ],
                       ),
@@ -1826,15 +2196,57 @@ class _BookingBar extends StatelessWidget {
     final btnFg = dark ? const Color(0xFF12100D) : const Color(0xFFFFFDF8);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: BoxDecoration(color: paper, border: Border(top: BorderSide(color: line))),
-      child: SafeArea(top: false, child: Row(children: [
-        Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Tour booking fee', style: TextStyle(color: muted, fontSize: 12)),
-          Text(amount, style: GoogleFonts.playfairDisplay(color: ink, fontSize: 20, fontWeight: FontWeight.w600)),
-        ])),
-        const SizedBox(width: 16),
-        SizedBox(height: 48, child: FilledButton.icon(onPressed: onBook, icon: const Icon(Icons.calendar_today_outlined, size: 16), label: const Text('Book a tour', style: TextStyle(fontWeight: FontWeight.w500)), style: FilledButton.styleFrom(backgroundColor: btnBg, foregroundColor: btnFg, padding: const EdgeInsets.symmetric(horizontal: 24), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))))),
-      ])),
+      decoration: BoxDecoration(
+        color: paper,
+        border: Border(top: BorderSide(color: line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tour booking fee',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  Text(
+                    amount,
+                    style: GoogleFonts.playfairDisplay(
+                      color: ink,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: onBook,
+                icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                label: const Text(
+                  'Book a tour',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: btnBg,
+                  foregroundColor: btnFg,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1869,21 +2281,17 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
 
   Future<void> _load() async {
     try {
-      final res = await GatewayApi().searchProperties(
-        query: '',
-        listingKind: widget.currentListingKind.isEmpty
-            ? null
-            : widget.currentListingKind,
-        page: 1,
-        limit: 12,
+      final res = await GatewayApi().getSimilarProperties(
+        propertyId: widget.currentId,
+        limit: 6,
       );
       final raw = res['properties'];
       final list = raw is List
           ? raw
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .where((p) => p['id']?.toString() != widget.currentId)
-              .toList()
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .where((p) => p['id']?.toString() != widget.currentId)
+                .toList()
           : <Map<String, dynamic>>[];
       final current = widget.currentType.toLowerCase();
       final same = list
@@ -1909,23 +2317,88 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
     final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 32, 0, 32),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(right: 20), child: Text('Similar homes', style: GoogleFonts.playfairDisplay(fontSize: 20, fontWeight: FontWeight.w500, color: ink))),
-        const SizedBox(height: 12),
-        SizedBox(height: 220, child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(right: 20), itemCount: similar.length, separatorBuilder: (_, __) => const SizedBox(width: 16), itemBuilder: (_, i) {
-          final p = similar[i];
-          final img = (p['imageUrl'] is List && (p['imageUrl'] as List).isNotEmpty) ? (p['imageUrl'] as List).first.toString() : (p['image'] ?? '').toString();
-          final beds = p['bedrooms'] ?? p['beds'];
-          final bedLabel = beds == null ? '' : ' · ${beds} bd';
-          return GestureDetector(onTap: () => _openDetails(context, p), child: SizedBox(width: 224, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ClipRRect(borderRadius: BorderRadius.circular(16), child: AspectRatio(aspectRatio: 4/3, child: Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: const Color(0xFFEFE4CC))))),
-            const SizedBox(height: 8),
-            Text((p['name'] ?? p['title'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
-            Text('${(p['location'] ?? p['subCounty'] ?? '').toString()}$bedLabel', style: TextStyle(color: muted, fontSize: 12)),
-            Text(formatUgx(p['price']), style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w600)),
-          ])));
-        })),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 20),
+            child: Text(
+              'Similar homes',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 20,
+                fontWeight: FontWeight.w500,
+                color: ink,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 220,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(right: 20),
+              itemCount: similar.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 16),
+              itemBuilder: (_, i) {
+                final p = similar[i];
+                final img =
+                    (p['imageUrl'] is List &&
+                        (p['imageUrl'] as List).isNotEmpty)
+                    ? (p['imageUrl'] as List).first.toString()
+                    : (p['image'] ?? '').toString();
+                final beds = p['bedrooms'] ?? p['beds'];
+                final bedLabel = beds == null ? '' : ' · ${beds} bd';
+                return GestureDetector(
+                  onTap: () => _openDetails(context, p),
+                  child: SizedBox(
+                    width: 224,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: AspectRatio(
+                            aspectRatio: 4 / 3,
+                            child: Image.network(
+                              img,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: const Color(0xFFEFE4CC)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          (p['name'] ?? p['title'] ?? '').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${(p['location'] ?? p['subCounty'] ?? '').toString()}$bedLabel',
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        Text(
+                          formatUgx(p['price']),
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1938,21 +2411,16 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
     );
   }
 
-  void _openVideoTour(
-      BuildContext context, Map<String, dynamic> property) {
-    if (property['video'] == null ||
-        property['video'].toString().isEmpty) {
+  void _openVideoTour(BuildContext context, Map<String, dynamic> property) {
+    if (property['video'] == null || property['video'].toString().isEmpty) {
       _openDetails(context, property);
       return;
     }
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => VideoTourPlayer(property: property),
-      ),
+      MaterialPageRoute(builder: (_) => VideoTourPlayer(property: property)),
     );
   }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -2033,8 +2501,11 @@ class _ViewerImage extends StatelessWidget {
             );
           },
           errorBuilder: (_, __, ___) => const Center(
-            child: Icon(Icons.broken_image_outlined,
-                color: Colors.white38, size: 52),
+            child: Icon(
+              Icons.broken_image_outlined,
+              color: Colors.white38,
+              size: 52,
+            ),
           ),
         ),
       ),
@@ -2061,12 +2532,12 @@ class _ViewerVideoState extends State<_ViewerVideo> {
     _controller!
         .initialize()
         .then((_) {
-      if (mounted) setState(() {});
-      _controller?.play();
-    })
+          if (mounted) setState(() {});
+          _controller?.play();
+        })
         .catchError((_) {
-      if (mounted) setState(() => _failed = true);
-    });
+          if (mounted) setState(() => _failed = true);
+        });
   }
 
   @override
@@ -2079,15 +2550,16 @@ class _ViewerVideoState extends State<_ViewerVideo> {
   Widget build(BuildContext context) {
     if (_failed) {
       return const Center(
-        child: Icon(Icons.videocam_off_outlined,
-            color: Colors.white38, size: 52),
+        child: Icon(
+          Icons.videocam_off_outlined,
+          color: Colors.white38,
+          size: 52,
+        ),
       );
     }
     final c = _controller;
     if (c == null || !c.value.isInitialized) {
-      return const Center(
-        child: CircularProgressIndicator(color: _primary),
-      );
+      return const Center(child: CircularProgressIndicator(color: _primary));
     }
     return Center(
       child: AspectRatio(
@@ -2099,8 +2571,11 @@ class _ViewerVideoState extends State<_ViewerVideo> {
             children: [
               VideoPlayer(c),
               if (!c.value.isPlaying)
-                const Icon(Icons.play_circle_fill,
-                    color: Colors.white70, size: 64),
+                const Icon(
+                  Icons.play_circle_fill,
+                  color: Colors.white70,
+                  size: 64,
+                ),
             ],
           ),
         ),

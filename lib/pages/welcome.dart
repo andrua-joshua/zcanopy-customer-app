@@ -7,7 +7,7 @@ import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/utils/onboarding_palette.dart';
 import 'package:zcanopy/widgets/onboarding_kit.dart';
 
-enum _OnboardingStep { welcome, intro, preferences, allSet }
+enum _OnboardingStep { welcome, intro, preferences, templates, allSet }
 
 class OnBoardingScreen extends StatefulWidget {
   const OnBoardingScreen({super.key});
@@ -23,8 +23,44 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
   _OnboardingStep _step = _OnboardingStep.welcome;
   String _intent = 'browse';
   Set<String> _areas = <String>{};
+  List<Map<String, dynamic>> _templates = [];
+  String _selectedTemplate = '';
+  bool _templatesLoading = false;
   bool _signedIn = false;
   bool _starting = false;
+
+  static const List<Map<String, dynamic>> _fallbackTemplates = [
+    {
+      'key': 'student_room',
+      'name': 'Student / Room seeker',
+      'category': 'Rooms',
+      'description': 'Single rooms, double rooms and self-contained units.',
+    },
+    {
+      'key': 'family_home',
+      'name': 'Family home',
+      'category': 'Houses',
+      'description': 'Bungalows, townhouses and larger family rentals.',
+    },
+    {
+      'key': 'city_professional',
+      'name': 'City professional',
+      'category': 'Apartments',
+      'description': 'Studios, condominiums and self-contained apartments.',
+    },
+    {
+      'key': 'business_space',
+      'name': 'Business space',
+      'category': 'Commercial',
+      'description': 'Shop units, stalls, plazas, storage and depots.',
+    },
+    {
+      'key': 'land_buyer',
+      'name': 'Land buyer',
+      'category': 'Land',
+      'description': 'Plots, farmland, acreage and Mailo land.',
+    },
+  ];
 
   @override
   void initState() {
@@ -40,7 +76,10 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
           .where((area) => area.isNotEmpty)
           .toSet();
     }
+    _selectedTemplate =
+        _store.get('recommendationTemplateKey')?.toString() ?? '';
     _signedIn = AuthService.instance.isSignedIn;
+    _loadTemplates();
   }
 
   void _goTo(_OnboardingStep step) {
@@ -55,8 +94,10 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
         _goTo(_OnboardingStep.welcome);
       case _OnboardingStep.preferences:
         _goTo(_OnboardingStep.intro);
-      case _OnboardingStep.allSet:
+      case _OnboardingStep.templates:
         _goTo(_OnboardingStep.preferences);
+      case _OnboardingStep.allSet:
+        _goTo(_OnboardingStep.templates);
     }
   }
 
@@ -75,10 +116,34 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
     setState(() {
       _intent = intent;
       _areas = areas;
-      _step = _OnboardingStep.allSet;
+      _step = _OnboardingStep.templates;
     });
     await _store.put('onboardingIntent', intent);
     await _store.put('onboardingAreas', areas.toList());
+  }
+
+  Future<void> _loadTemplates() async {
+    setState(() => _templatesLoading = true);
+    List<Map<String, dynamic>> templates = const [];
+    try {
+      templates = await _api.getRecommendationTemplates();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _templates = templates.isEmpty ? _fallbackTemplates : templates;
+      _templatesLoading = false;
+    });
+  }
+
+  Future<void> _chooseTemplate(String key) async {
+    setState(() {
+      _selectedTemplate = key;
+      _step = _OnboardingStep.allSet;
+    });
+    await _store.put('recommendationTemplateKey', key);
+    try {
+      await _api.setSelectedRecommendationTemplate(key);
+    } catch (_) {}
   }
 
   Future<void> _enterApp() async {
@@ -164,6 +229,15 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
           onBack: () => _goTo(_OnboardingStep.intro),
           onSkip: () => _goTo(_OnboardingStep.allSet),
           onContinue: _finishPreferences,
+        );
+      case _OnboardingStep.templates:
+        return _TemplateStep(
+          templates: _templates,
+          selectedKey: _selectedTemplate,
+          loading: _templatesLoading,
+          onBack: () => _goTo(_OnboardingStep.preferences),
+          onSkip: () => _goTo(_OnboardingStep.allSet),
+          onContinue: _chooseTemplate,
         );
       case _OnboardingStep.allSet:
         return _AllSetStep(
@@ -1053,6 +1127,127 @@ class _AllSetStep extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _TemplateStep extends StatelessWidget {
+  const _TemplateStep({
+    required this.templates,
+    required this.selectedKey,
+    required this.loading,
+    required this.onBack,
+    required this.onSkip,
+    required this.onContinue,
+  });
+
+  final List<Map<String, dynamic>> templates;
+  final String selectedKey;
+  final bool loading;
+  final VoidCallback onBack;
+  final VoidCallback onSkip;
+  final void Function(String key) onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = OnboardingPalette.of(context);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+          child: Row(
+            children: [
+              OnboardingIconButton(
+                icon: Icons.chevron_left_rounded,
+                onTap: onBack,
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: onSkip,
+                child: Text(
+                  'Skip',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: palette.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+                  children: [
+                    Text(
+                      'Pick your starting profile',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        height: 1.12,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'We will use this template for early recommendations and switch to your browsing history as it builds.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        color: palette.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    for (final template in templates)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OutlinedButton(
+                          onPressed: () =>
+                              onContinue(template['key']?.toString() ?? ''),
+                          style: OutlinedButton.styleFrom(
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.all(16),
+                            side: BorderSide(
+                              color: template['key']?.toString() == selectedKey
+                                  ? palette.deepAccent
+                                  : palette.line,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                template['name']?.toString() ?? 'Profile',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                template['description']?.toString() ?? '',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.4,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }

@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:zcanopy/utils/property_constants.dart';
 
 class FilterWizard extends StatefulWidget {
   final Function(Map<String, dynamic>) onComplete;
   final Map<String, dynamic>? initialFilters;
-  const FilterWizard({super.key, required this.onComplete, this.initialFilters});
+  const FilterWizard({
+    super.key,
+    required this.onComplete,
+    this.initialFilters,
+  });
 
   @override
   State<FilterWizard> createState() => _FilterWizardState();
@@ -53,31 +58,7 @@ class _FilterWizardState extends State<FilterWizard>
   String _maxPrice = '';
   String _selectedLocation = 'All';
 
-  final List<String> _propertyTypes = [
-    'Bungalow',
-    'Townhouse',
-    'Condominium',
-    'Studio',
-    'Single Room',
-    'Double Room',
-    'Self-contained',
-    'Shop Unit',
-    'Stall',
-    'Mall',
-    'Plaza',
-    'Corporate Tower',
-    'Storage',
-    'Depot',
-    'Plot of Land',
-    'Farmland',
-    'Acreage',
-    'Mailo Land',
-    'Hotel',
-    'Guest House',
-    'Safari Lodge',
-    'Lodge',
-    'Shops Below, Flats Above',
-  ];
+  final List<String> _propertyTypes = List<String>.from(zcanopyPropertyTypes);
 
   final List<String> _locations = [
     'All',
@@ -174,8 +155,9 @@ class _FilterWizardState extends State<FilterWizard>
                             child: LinearProgressIndicator(
                               value: (_step + 1) / 4,
                               backgroundColor: Colors.grey.shade200,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(primaryColor),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                primaryColor,
+                              ),
                               minHeight: 6,
                             ),
                           ),
@@ -204,7 +186,11 @@ class _FilterWizardState extends State<FilterWizard>
                   children: [
                     _buildStepContent(context, 0, _buildTypeStep(textColor)),
                     _buildStepContent(context, 1, _buildPriceStep(textColor)),
-                    _buildStepContent(context, 2, _buildLocationStep(textColor)),
+                    _buildStepContent(
+                      context,
+                      2,
+                      _buildLocationStep(textColor),
+                    ),
                     _buildStepContent(context, 3, _buildSummaryStep(textColor)),
                   ],
                 ),
@@ -219,8 +205,10 @@ class _FilterWizardState extends State<FilterWizard>
                     if (_step > 0)
                       TextButton(
                         onPressed: _prevStep,
-                        child: Text('Back',
-                            style: TextStyle(color: Colors.grey.shade600)),
+                        child: Text(
+                          'Back',
+                          style: TextStyle(color: Colors.grey.shade600),
+                        ),
                       )
                     else
                       const SizedBox(),
@@ -230,12 +218,17 @@ class _FilterWizardState extends State<FilterWizard>
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 32, vertical: 14),
+                            horizontal: 32,
+                            vertical: 14,
+                          ),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(30)),
+                            borderRadius: BorderRadius.circular(30),
+                          ),
                         ),
-                        child: const Text('Next',
-                            style: TextStyle(color: Colors.white)),
+                        child: const Text(
+                          'Next',
+                          style: TextStyle(color: Colors.white),
+                        ),
                       )
                     else
                       ElevatedButton(
@@ -243,12 +236,17 @@ class _FilterWizardState extends State<FilterWizard>
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 32, vertical: 14),
+                            horizontal: 32,
+                            vertical: 14,
+                          ),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(30)),
+                            borderRadius: BorderRadius.circular(30),
+                          ),
                         ),
-                        child: const Text('View Results',
-                            style: TextStyle(color: Colors.white)),
+                        child: const Text(
+                          'View Results',
+                          style: TextStyle(color: Colors.white),
+                        ),
                       ),
                   ],
                 ),
@@ -294,11 +292,13 @@ class _FilterWizardState extends State<FilterWizard>
           children: [
             for (final kind in ['All', 'rent', 'sale'])
               FilterChip(
-                label: Text(kind == 'All'
-                    ? 'All'
-                    : kind == 'rent'
-                        ? 'Rent'
-                        : 'Sale'),
+                label: Text(
+                  kind == 'All'
+                      ? 'All'
+                      : kind == 'rent'
+                      ? 'Rent'
+                      : 'Sale',
+                ),
                 selected: _listingKind == kind,
                 onSelected: (_) => setState(() => _listingKind = kind),
               ),
@@ -346,9 +346,7 @@ class _FilterWizardState extends State<FilterWizard>
                       Icon(
                         _getTypeIcon(type),
                         size: 32,
-                        color: isSelected
-                            ? Colors.white
-                            : Colors.grey.shade700,
+                        color: isSelected ? Colors.white : Colors.grey.shade700,
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -446,7 +444,10 @@ class _FilterWizardState extends State<FilterWizard>
         Text(
           'Minimum Price',
           style: TextStyle(
-              fontSize: 14, fontWeight: FontWeight.w600, color: textColor),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+          ),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -466,7 +467,10 @@ class _FilterWizardState extends State<FilterWizard>
         Text(
           'Maximum Price',
           style: TextStyle(
-              fontSize: 14, fontWeight: FontWeight.w600, color: textColor),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+          ),
         ),
         const SizedBox(height: 8),
         TextField(
@@ -518,7 +522,9 @@ class _FilterWizardState extends State<FilterWizard>
                     duration: Duration(milliseconds: 200 + index * 50),
                     curve: Curves.easeOut,
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 16),
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? const Color.fromARGB(255, 169, 97, 14)

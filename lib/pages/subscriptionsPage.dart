@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:zcanopy/pages/loadIndicator.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:zcanopy/pages/session.dart';
+import 'package:zcanopy/pages/loadIndicator.dart';
+import 'package:zcanopy/services/auth_service.dart';
+import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/gateway_api.dart';
-import 'package:zcanopy/utils/theme_extensions.dart';
 import 'package:zcanopy/utils/currency.dart';
+import 'package:zcanopy/utils/theme_extensions.dart';
 
 class SubscriptionPage extends StatefulWidget {
   const SubscriptionPage({super.key});
@@ -23,12 +24,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   bool _isLoading = true;
   String? _error;
 
-  // Tiers as returned by the backend GetAvailableTiers endpoint.
-  // Each tier carries the full set of properties defined at the backend:
-  // tier, name, price, currency, expiryDays, advantages[], limits{}.
   List<Map<String, dynamic>> _tiers = [];
 
-  // Currently selected (active) tier + subscription expiry timestamp.
   String _activeTier = 'prop';
   DateTime? _expiresAt;
 
@@ -47,82 +44,85 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     super.dispose();
   }
 
+  String get _brokerCode =>
+      BrokerSession.instance.code ??
+      database.get('brokerCode')?.toString() ??
+      database.get('userID')?.toString() ??
+      '';
+
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
-    final userID = database.get('userID');
+    if (BrokerSession.instance.needsRefresh &&
+        AuthService.instance.isSignedIn) {
+      await AuthService.instance.refreshBrokerSession();
+    }
+
+    final code = _brokerCode;
 
     try {
-      final isSessionValid = await SessionService.validateSession();
-      if (!isSessionValid) {
-        if (mounted) {
-          await _forceLogout();
-        }
-        return;
-      }
-
-      // Fetch tiers + current broker subscription in parallel.
       final results = await Future.wait([
         _api.getSubscriptionPackages(),
-        if (userID != null) _api.getBroker(userID.toString()) else Future.value(<String, dynamic>{}),
+        if (code.isNotEmpty)
+          _api.getSubscriptionDetails(brokerCode: code)
+        else
+          Future.value(<String, dynamic>{}),
       ]);
 
-      final packagesRes = results[0];
-      final brokerRes = results.length > 1 ? results[1] : <String, dynamic>{};
+      final packagesRes = results.first;
+      final details = results.length > 1 ? results[1] : <String, dynamic>{};
 
-      final tiers = <Map<String, dynamic>>[];
-      if (packagesRes['success'] == true && packagesRes['tiers'] != null) {
-        for (final t in (packagesRes['tiers'] as List)) {
-          tiers.add(Map<String, dynamic>.from(t as Map));
-        }
-      } else if (packagesRes['tiers'] != null) {
-        for (final t in (packagesRes['tiers'] as List)) {
-          tiers.add(Map<String, dynamic>.from(t as Map));
-        }
-      }
-
-      // Fall back to the backend-defined defaults if the API is unavailable.
-      if (tiers.isEmpty) tiers.addAll(_defaultTiers());
-
+      final tiers = _extractTiers(packagesRes);
       String activeTier = 'prop';
       DateTime? expiresAt;
-      if (brokerRes.isNotEmpty) {
-        activeTier = brokerRes['subscriptionTier']?.toString() ??
-            brokerRes['subscription_tier']?.toString() ??
-            'prop';
-        final rawExpiry = brokerRes['subscriptionExpiresAt'] ??
-            brokerRes['subscription_expires_at'];
-        if (rawExpiry != null) {
+
+      if (details['success'] != false && details.isNotEmpty) {
+        activeTier =
+            (details['subscriptionTier'] ??
+                    details['subscription_tier'] ??
+                    details['tier'] ??
+                    activeTier)
+                .toString();
+        final rawExpiry =
+            details['subscriptionExpiresAt'] ??
+            details['subscription_expires_at'];
+        if (rawExpiry != null && rawExpiry.toString().isNotEmpty) {
           expiresAt = DateTime.tryParse(rawExpiry.toString());
         }
       }
 
+      if (!mounted) return;
       setState(() {
-        _tiers = tiers;
+        _tiers = tiers.isEmpty ? _defaultTiers() : tiers;
         _activeTier = activeTier;
         _expiresAt = expiresAt;
         _isLoading = false;
       });
-
       _startCountdown();
     } catch (e) {
-      print('Load subscription data error: $e');
-      if (mounted) {
-        setState(() {
-          _tiers = _defaultTiers();
-          _isLoading = false;
-          _error = 'Could not load subscription data. Showing default plans.';
-        });
-        _startCountdown();
-      }
+      if (!mounted) return;
+      setState(() {
+        _tiers = _tiers.isEmpty ? _defaultTiers() : _tiers;
+        _isLoading = false;
+        _error = 'Could not load your subscription. Pull down to try again.';
+      });
+      _startCountdown();
     }
   }
 
-  /// Backend-defined tiers (broker.service.ts GetAvailableTiers) used as a
-  /// resilient fallback when the API is unreachable.
+  List<Map<String, dynamic>> _extractTiers(Map<String, dynamic> response) {
+    final raw = response['tiers'] ?? response['packages'] ?? response['data'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
   List<Map<String, dynamic>> _defaultTiers() {
     return [
       {
@@ -132,13 +132,13 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         'currency': 'UGX',
         'expiryDays': 0,
         'advantages': [
-          'Up to 5 properties',
+          'Up to 3 properties',
           '15 photos per property',
           '1 video per property',
           '500MB max video size',
         ],
         'limits': {
-          'maxProperties': 5,
+          'maxProperties': 3,
           'maxPhotosPerProperty': 15,
           'maxVideosPerProperty': 1,
           'maxVideoSizeMB': 500,
@@ -151,14 +151,14 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         'currency': 'UGX',
         'expiryDays': 30,
         'advantages': [
-          'Up to 16 properties',
+          'Up to 12 properties',
           '50 photos per property',
           '4 videos per property',
           '4GB max video size',
           'Priority support',
         ],
         'limits': {
-          'maxProperties': 16,
+          'maxProperties': 12,
           'maxPhotosPerProperty': 50,
           'maxVideosPerProperty': 4,
           'maxVideoSizeMB': 4 * 1024,
@@ -171,7 +171,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         'currency': 'UGX',
         'expiryDays': 30,
         'advantages': [
-          'Up to 12 properties',
+          'Up to 8 properties',
           '25 photos per property',
           '2 videos per property',
           '12GB max video size',
@@ -179,7 +179,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           'Advanced analytics',
         ],
         'limits': {
-          'maxProperties': 12,
+          'maxProperties': 8,
           'maxPhotosPerProperty': 25,
           'maxVideosPerProperty': 2,
           'maxVideoSizeMB': 12 * 1024,
@@ -206,8 +206,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     }
   }
 
+  bool get _isExpired =>
+      _expiresAt != null && _expiresAt!.isBefore(DateTime.now());
+
   String _formatCountdown(Duration d) {
-    if (_activeTier == 'prop' || _expiresAt == null) return 'Lifetime';
+    if (_activeTier == 'prop' || _expiresAt == null) return 'No expiry';
+    if (d == Duration.zero) return 'Expired';
     final days = d.inDays;
     final hours = d.inHours.remainder(24);
     final minutes = d.inMinutes.remainder(60);
@@ -236,82 +240,106 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     }
   }
 
-  String _formatPrice(Map<String, dynamic> tier) {
-    final price = tier['price'] ?? 0;
-    final currency = tier['currency'] ?? 'UGX';
-    if (price == 0) return 'Free';
-    return '$currency ${formatThousands(price)}';
+  String _tierName(Map<String, dynamic> tier) {
+    final name = (tier['name'] ?? tier['tier'] ?? 'Plan').toString();
+    if (name.isEmpty) return 'Plan';
+    return name[0].toUpperCase() + name.substring(1);
   }
 
-  Future<void> _forceLogout() async {
-    await database.clear();
-    if (mounted) {
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
-    }
+  String _formatPrice(Map<String, dynamic> tier) {
+    final price = tier['price'] ?? 0;
+    final currency = (tier['currency'] ?? 'UGX').toString();
+    final numeric = price is num ? price : num.tryParse(price.toString()) ?? 0;
+    if (numeric <= 0) return 'Free';
+    return '$currency ${formatThousands(numeric)}';
+  }
+
+  String _formatVideoSize(dynamic mb) {
+    final value = mb is num ? mb : num.tryParse('$mb') ?? 0;
+    if (value >= 1024) return '${(value / 1024).toStringAsFixed(0)}GB max';
+    return '${value.round()}MB max';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: context.appIvory,
       appBar: AppBar(
-        title: const Text(
-          "Subscriptions",
+        title: Text(
+          'Subscriptions',
           style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
+            fontFamily: 'PlayfairDisplay',
+            color: context.appInk,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        backgroundColor: const Color.fromARGB(255, 169, 97, 14),
-        centerTitle: true,
+        centerTitle: false,
         elevation: 0,
+        backgroundColor: context.appIvory,
+        surfaceTintColor: Colors.transparent,
       ),
       body: _isLoading
-          ? const Center(
-              child: ZLoadingIndicator(
-                color: Color.fromARGB(255, 169, 97, 14),
-              ),
-            )
+          ? Center(child: ZLoadingIndicator(color: context.appGoldDeep))
           : RefreshIndicator(
               onRefresh: _loadData,
-              color: const Color.fromARGB(255, 169, 97, 14),
+              color: context.appGoldDeep,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (_error != null)
                       Container(
-                        margin: const EdgeInsets.only(bottom: 12),
+                        margin: const EdgeInsets.only(bottom: 14),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.orange.shade200),
+                          color: context.appChampagne,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: context.appLine),
                         ),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(
-                            color: Colors.orange.shade800,
-                            fontSize: 13,
-                          ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: context.appGoldDeep,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: TextStyle(
+                                  color: context.appInk,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     _buildActiveTierCard(),
-                    const SizedBox(height: 24),
-                    const Text(
-                      "Available Plans",
+                    const SizedBox(height: 26),
+                    Text(
+                      'Available plans',
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        fontFamily: 'PlayfairDisplay',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: context.appInk,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ..._tiers.map((tier) => _buildTierCard(tier)),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Upgrade for more listings, media and visibility. Paid plans renew every 30 days.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: context.appMuted,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ..._tiers.map(_buildTierCard),
                   ],
                 ),
               ),
@@ -324,111 +352,132 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     final isFree = _activeTier == 'prop';
 
     return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF5D4037),
-            Color(0xFFE65100),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
+        color: context.appNight,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: context.appGold.withOpacity(0.35)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                SvgPicture.asset(
-                  _tierIcon(_activeTier),
-                  height: 56,
-                  width: 56,
-                  colorFilter:
-                      const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                height: 54,
+                width: 54,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.appGold.withOpacity(0.16),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                const SizedBox(width: 16),
+                child: SvgPicture.asset(
+                  _tierIcon(_activeTier),
+                  colorFilter: ColorFilter.mode(
+                    context.appGold,
+                    BlendMode.srcIn,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.appGold.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _isExpired ? 'PLAN EXPIRED' : 'CURRENT PLAN',
+                        style: TextStyle(
+                          color: context.appGold,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _tierName(tier),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      _formatPrice(tier),
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.72),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isFree ? Icons.all_inclusive : Icons.schedule,
+                  size: 18,
+                  color: context.appGold,
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          "CURRENT PLAN",
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                            letterSpacing: 1,
-                          ),
+                      Text(
+                        isFree ? 'Free plan' : 'Time remaining',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.62),
+                          fontSize: 12,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       Text(
-                        tier['name'] ?? 'Plan',
+                        _formatCountdown(_remaining),
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        _formatPrice(tier),
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
                         ),
                       ),
                     ],
                   ),
                 ),
+                if (_isExpired && !isFree)
+                  FilledButton(
+                    onPressed: () => _openPaymentDialog(tier),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: context.appGold,
+                      foregroundColor: context.appNight,
+                    ),
+                    child: const Text('Renew'),
+                  ),
               ],
             ),
-            const SizedBox(height: 18),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    isFree ? "Free plan — no expiry" : "Time remaining",
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _formatCountdown(_remaining),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -437,170 +486,144 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     final isActive = tier['tier'] == _activeTier;
     final limits = Map<String, dynamic>.from(tier['limits'] ?? {});
     final advantages = List<dynamic>.from(tier['advantages'] ?? []);
+    final expiryDays = tier['expiryDays'];
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: isActive
-            ? Border.all(
-                color: const Color.fromARGB(255, 169, 97, 14),
-                width: 2,
-              )
-            : Border.all(color: Colors.grey.shade200),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
-        ],
+        color: context.appPaper,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isActive ? context.appGoldDeep : context.appLine,
+          width: isActive ? 1.6 : 1,
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                SvgPicture.asset(
-                  _tierIcon(tier['tier']),
-                  height: 40,
-                  width: 40,
-                  colorFilter: const ColorFilter.mode(
-                    Color.fromARGB(255, 169, 97, 14),
-                    BlendMode.srcIn,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SvgPicture.asset(
+                _tierIcon(tier['tier'].toString()),
+                height: 38,
+                width: 38,
+                colorFilter: ColorFilter.mode(
+                  context.appGoldDeep,
+                  BlendMode.srcIn,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tier['name'] ?? '',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      Text(
-                        _formatPrice(tier),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Color.fromARGB(255, 169, 97, 14),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (isActive)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade100,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      "ACTIVE",
-                      style: TextStyle(
-                        color: Colors.green.shade800,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  Icons.schedule,
-                  size: 16,
-                  color: Colors.grey.shade600,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  tier['expiryDays'] == 0 || tier['expiryDays'] == null
-                      ? "No expiry (lifetime)"
-                      : "Renews every ${tier['expiryDays']} days",
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            const Divider(),
-            const SizedBox(height: 6),
-            const Text(
-              "What's included",
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
               ),
-            ),
-            const SizedBox(height: 8),
-            ...advantages.map((a) => _buildAdvantageRow(a.toString())),
-            if (limits.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _buildLimitChip(
-                    Icons.home_work_outlined,
-                    "${limits['maxProperties']} properties",
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _tierName(tier),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: context.appInk,
+                      ),
+                    ),
+                    Text(
+                      _formatPrice(tier),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: context.appGoldDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isActive)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                  _buildLimitChip(
-                    Icons.photo_library_outlined,
-                    "${limits['maxPhotosPerProperty']} photos",
+                  decoration: BoxDecoration(
+                    color: context.appSageSoft,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  _buildLimitChip(
-                    Icons.videocam_outlined,
-                    "${limits['maxVideosPerProperty']} videos",
+                  child: Text(
+                    'ACTIVE',
+                    style: TextStyle(
+                      color: context.appSage,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  _buildLimitChip(
-                    Icons.storage_outlined,
-                    _formatVideoSize(limits['maxVideoSizeMB']),
-                  ),
-                ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(Icons.schedule, size: 15, color: context.appMuted),
+              const SizedBox(width: 6),
+              Text(
+                expiryDays == null || expiryDays == 0
+                    ? 'No expiry'
+                    : 'Renews every $expiryDays days',
+                style: TextStyle(fontSize: 12, color: context.appMuted),
               ),
             ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: isActive
-                    ? null
-                    : () => _openPaymentDialog(tier),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color.fromARGB(255, 169, 97, 14),
-                  disabledBackgroundColor: Colors.grey.shade300,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+          ),
+          if (advantages.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(color: context.appLine, height: 1),
+            const SizedBox(height: 12),
+            ...advantages.map((a) => _buildAdvantageRow(a.toString())),
+          ],
+          if (limits.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildLimitChip(
+                  Icons.home_work_outlined,
+                  '${limits['maxProperties']} properties',
                 ),
-                child: Text(
-                  isActive ? "Current Plan" : "Activate",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
+                _buildLimitChip(
+                  Icons.photo_library_outlined,
+                  '${limits['maxPhotosPerProperty']} photos',
                 ),
-              ),
+                _buildLimitChip(
+                  Icons.videocam_outlined,
+                  '${limits['maxVideosPerProperty']} videos',
+                ),
+                _buildLimitChip(
+                  Icons.storage_outlined,
+                  _formatVideoSize(limits['maxVideoSizeMB']),
+                ),
+              ],
             ),
           ],
-        ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: isActive ? null : () => _openPaymentDialog(tier),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.appNight,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: context.appLine,
+                disabledForegroundColor: context.appMuted,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              child: Text(
+                isActive ? 'Current plan' : 'Choose plan',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -611,19 +634,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.check_circle,
-            size: 16,
-            color: Color.fromARGB(255, 169, 97, 14),
-          ),
+          Icon(Icons.check_circle, size: 15, color: context.appSage),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Colors.black87,
-              ),
+              style: TextStyle(fontSize: 13, color: context.appInk),
             ),
           ),
         ],
@@ -635,23 +651,19 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 169, 97, 14).withOpacity(0.08),
-        borderRadius: BorderRadius.circular(20),
+        color: context.appChampagne,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 14,
-            color: const Color.fromARGB(255, 169, 97, 14),
-          ),
+          Icon(icon, size: 14, color: context.appGoldDeep),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color.fromARGB(255, 169, 97, 14),
+            style: TextStyle(
+              fontSize: 11,
+              color: context.appGoldDeep,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -660,17 +672,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     );
   }
 
-  String _formatVideoSize(dynamic mb) {
-    final value = (mb ?? 0) as num;
-    if (value >= 1024) {
-      return "${(value / 1024).toStringAsFixed(0)}GB max";
-    }
-    return "${value}MB max";
-  }
-
   void _openPaymentDialog(Map<String, dynamic> tier) {
-    int selectedMethod = 0; // 0 = MTN, 1 = Airtel
-    final phoneCtrl = TextEditingController();
+    int selectedMethod = 0;
+    final phoneCtrl = TextEditingController(
+      text: BrokerSession.instance.phoneNumber ?? '',
+    );
 
     showDialog(
       context: context,
@@ -678,33 +684,35 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
+              backgroundColor: context.appPaper,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(20),
               ),
               title: Column(
                 children: [
                   SvgPicture.asset(
-                    _tierIcon(tier['tier']),
+                    _tierIcon(tier['tier'].toString()),
                     height: 44,
                     width: 44,
-                    colorFilter: const ColorFilter.mode(
-                      Color.fromARGB(255, 169, 97, 14),
+                    colorFilter: ColorFilter.mode(
+                      context.appGoldDeep,
                       BlendMode.srcIn,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    "Activate ${tier['name']}",
-                    style: const TextStyle(
+                    'Choose ${_tierName(tier)}',
+                    style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
+                      color: context.appInk,
                     ),
                   ),
                   Text(
                     _formatPrice(tier),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Color.fromARGB(255, 169, 97, 14),
+                      color: context.appGoldDeep,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -717,11 +725,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        "Choose payment method",
+                      Text(
+                        'Payment method',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          fontSize: 14,
+                          fontSize: 13,
+                          color: context.appInk,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -746,24 +755,18 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                       TextField(
                         controller: phoneCtrl,
                         keyboardType: TextInputType.phone,
-                        style: TextStyle(
-                          color: context.isDarkMode
-                              ? Colors.white
-                              : Colors.black87,
-                        ),
+                        style: TextStyle(color: context.appInk),
                         decoration: InputDecoration(
                           filled: true,
-                          fillColor: context.appInputFillColor,
+                          fillColor: context.appIvory,
                           contentPadding: const EdgeInsets.all(12),
                           prefixIcon: const Icon(Icons.phone),
-                          hintText: "Enter mobile number (075**)",
+                          hintText: "Enter mobile number (07********)",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderSide: const BorderSide(
-                              color: Color.fromARGB(255, 169, 97, 14),
-                            ),
+                            borderSide: BorderSide(color: context.appGoldDeep),
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
@@ -775,15 +778,18 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text("Cancel"),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(color: context.appMuted),
+                  ),
                 ),
-                ElevatedButton(
+                FilledButton(
                   onPressed: () {
                     final phone = phoneCtrl.text.trim();
-                    if (phone.length != 10) {
+                    if (phone.length < 9) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text("Enter a valid 10-digit number"),
+                          content: Text("Enter a valid mobile number"),
                           backgroundColor: Colors.red,
                         ),
                       );
@@ -796,16 +802,14 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                       phoneNumber: phone,
                     );
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color.fromARGB(255, 169, 97, 14),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.appNight,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  child: const Text(
-                    "Confirm Payment",
-                    style: TextStyle(color: Colors.white),
-                  ),
+                  child: const Text('Confirm payment'),
                 ),
               ],
             );
@@ -823,22 +827,16 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     int index,
     Function(int) onTap,
   ) {
-    final isDark = context.isDarkMode;
     return GestureDetector(
       onTap: () => onTap(index),
       child: Container(
         decoration: BoxDecoration(
           border: Border.all(
-            color: selected ? color : Colors.grey.shade300,
-            width: 2,
+            color: selected ? context.appGoldDeep : context.appLine,
+            width: selected ? 1.6 : 1,
           ),
           borderRadius: BorderRadius.circular(14),
-          color: isDark
-              ? (selected ? color.withOpacity(0.15) : const Color(0xFF2A2A2A))
-              : Colors.white,
-          boxShadow: selected
-              ? [BoxShadow(color: color.withOpacity(0.2), blurRadius: 6)]
-              : [],
+          color: selected ? context.appChampagne : context.appIvory,
         ),
         child: ListTile(
           leading: Image.asset(iconPath, width: 22, height: 22),
@@ -846,10 +844,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             text,
             style: TextStyle(
               fontWeight: FontWeight.w500,
-              color: isDark ? Colors.white : Colors.black87,
+              color: context.appInk,
             ),
           ),
-          trailing: selected ? Icon(Icons.check_circle, color: color) : null,
+          trailing: selected
+              ? Icon(Icons.check_circle, color: context.appGoldDeep)
+              : null,
         ),
       ),
     );
@@ -860,22 +860,23 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     required String method,
     required String phoneNumber,
   }) async {
-    final userID = database.get('userID');
-    if (userID == null) return;
+    final code = _brokerCode;
+    if (code.isEmpty) return;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
+        backgroundColor: context.appPaper,
         content: Row(
           children: [
             ZLoadingIndicator(
               size: 22,
               strokeWidth: 2,
-              color: Color.fromARGB(255, 169, 97, 14),
+              color: context.appGoldDeep,
             ),
-            SizedBox(width: 16),
-            Text("Activating plan..."),
+            const SizedBox(width: 16),
+            Text('Activating plan...', style: TextStyle(color: context.appInk)),
           ],
         ),
       ),
@@ -883,7 +884,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
     try {
       final response = await _api.subscribeBroker(
-        brokerId: userID.toString(),
+        brokerId: code,
         tier: tier['tier'].toString(),
         phoneNumber: phoneNumber,
         paymentMethod: method,
@@ -892,14 +893,15 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       if (mounted) Navigator.pop(context);
 
       final success = response['success'] == true;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             success
-                ? "Payment initiated for ${tier['name']} via $method"
-                : (response['message'] ?? "Activation failed"),
+                ? 'Payment initiated for ${_tierName(tier)} via $method'
+                : (response['message'] ?? 'Activation failed'),
           ),
-          backgroundColor: success ? Colors.green : Colors.red,
+          backgroundColor: success ? context.appSage : Colors.red,
         ),
       );
 
@@ -908,9 +910,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       }
     } catch (e) {
       if (mounted) Navigator.pop(context);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text("Activation error: $e"),
+          content: Text('Activation error: $e'),
           backgroundColor: Colors.red,
         ),
       );

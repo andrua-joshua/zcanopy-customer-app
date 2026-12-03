@@ -105,6 +105,7 @@ class AuthService extends ChangeNotifier {
     String? idBackUrl,
     String? legalName,
     String? idNumber,
+    String? otp,
   }) async {
     if (!isSignedIn) {
       throw ApiException(401, 'Sign in before upgrading to a broker account');
@@ -118,6 +119,7 @@ class AuthService extends ChangeNotifier {
       idBackUrl: idBackUrl,
       legalName: legalName,
       idNumber: idNumber,
+      otp: otp,
     );
     if (data['success'] != true) {
       throw ApiException(400, _message(data, 'Broker upgrade failed'));
@@ -143,6 +145,38 @@ class AuthService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Re-establishes the broker identity/tokens for an upgraded customer whose
+  /// short-lived broker access token has expired.
+  Future<bool> refreshBrokerSession() async {
+    if (!isSignedIn) return BrokerSession.instance.hasBrokerAccount;
+    try {
+      final data = await _api.fetchCustomerBrokerSession();
+      if (data['isBroker'] == true) {
+        final broker = data['broker'];
+        await BrokerSession.instance.applyLogin(
+          data,
+          email: broker is Map
+              ? broker['email']?.toString()
+              : data['email']?.toString(),
+          phoneNumber: broker is Map
+              ? broker['phoneNumber']?.toString()
+              : data['phoneNumber']?.toString(),
+          brokerBrandName: broker is Map
+              ? broker['brokerBrandName']?.toString()
+              : data['brokerBrandName']?.toString(),
+        );
+        return true;
+      }
+      if (data['isBroker'] == false) {
+        await BrokerSession.instance.clearAccount();
+        return false;
+      }
+    } catch (_) {
+      // Keep the previous broker state on transient failures.
+    }
+    return BrokerSession.instance.hasBrokerAccount;
+  }
+
   Future<void> signOut() async {
     if (_flagSet) {
       try {
@@ -166,6 +200,7 @@ class AuthService extends ChangeNotifier {
     try {
       await Hive.box('notifications').delete('items');
     } catch (_) {}
+    await BrokerSession.instance.clearAccount();
     try {
       await _api.ensureCustomerSession(force: true);
     } catch (_) {}
@@ -188,6 +223,7 @@ class AuthService extends ChangeNotifier {
     if (customer is Map) {
       await _storeProfile(Map<String, dynamic>.from(customer));
     }
+    await refreshBrokerSession();
     notifyListeners();
   }
 
@@ -216,6 +252,11 @@ class AuthService extends ChangeNotifier {
     final name = '$first $last'.trim();
     if (name.isNotEmpty) await _store.put('username', name);
     await _store.put('loginType', 'email');
+    if (id.isNotEmpty) {
+      try {
+        await _api.linkCurrentDeviceToAccount(customerId: id);
+      } catch (_) {}
+    }
   }
 
   String _message(Map<String, dynamic> data, String fallback) {

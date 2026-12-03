@@ -9,6 +9,11 @@ class Endpoints {
   static const String customerConfirmOtp = '/web/customer/confirm-otp';
   static const String customerProfile = '/web/customer/profile';
   static const String customerBrokerUpgrade = '/web/customer/broker-upgrade';
+  static const String customerBrokerUpgradeOtpSend =
+      '/web/customer/broker-upgrade/otp/send';
+  static const String customerBrokerUpgradeOtpVerify =
+      '/web/customer/broker-upgrade/otp/verify';
+  static const String customerBrokerSession = '/web/customer/broker-session';
   static String customerBrokerSummary(String brokerCode) =>
       '/web/customer/broker/${Uri.encodeComponent(brokerCode)}/summary';
   static const String customerPhone = '/web/customer/profile/phone';
@@ -30,16 +35,14 @@ class Endpoints {
   static const String logoutUser = '/users/logout-user';
 
   static const String customerProperties = '/customer/properties';
-  static const String customerPropertyDetails =
-      '/customer/properties/details';
+  static const String customerPropertyDetails = '/customer/properties/details';
   static const String customerSearch = '/customer/search';
   static const String listingsSearch = '/listings/search';
   static const String listingsNearby = '/listings/nearby';
   static const String listingsProperties = '/listings/get_properties';
   static const String customerBrokerProperties = '/customer/broker-properties';
   static const String featuredProperties = '/public/properties/featured';
-  static const String resolveLocationName =
-      '/properties/resolve-location-name';
+  static const String resolveLocationName = '/properties/resolve-location-name';
   static const String currentLocation = '/gate-way/get-current-location';
   static const String propertyLocations = '/properties/locations';
 
@@ -83,6 +86,7 @@ class Endpoints {
   static const String brokerOtpVerify = '/broker/otp/verify';
   static const String brokerSetup = '/auth/broker/setup';
   static const String brokerLogin = '/auth/broker/login';
+  static const String authRefresh = '/auth/refresh';
   static const String brokerMe = '/brokers/me';
   static const String brokerBookings = '/brokers/bookings';
   static const String brokerWallet = '/brokers/wallet';
@@ -98,13 +102,25 @@ class Endpoints {
   static const String accountDeletionOtp =
       '/users/request-account-deletion-otp';
   static const String deleteUserAccount = '/gate-way/delete-user-account';
-  static const String changePasswordOtp =
-      '/gate-way/get-change-passsword-otp';
+  static const String changePasswordOtp = '/gate-way/get-change-passsword-otp';
   static const String updateUserField = '/users/update-user-field';
   static const String saveUserInfo = '/users/save-user-info';
 
   static const String properties = '/properties';
   static const String uploadPresign = '/upload/presign';
+  static const String uploadPublic = '/upload/public';
+
+  static const String recommendations = '/recommendations';
+  static const String recommendationTemplates = '/recommendations/templates';
+  static const String recommendationTemplateSelect =
+      '/recommendations/template';
+  static const String recommendationProfile = '/recommendations/profile';
+  static String similarListings(String id) =>
+      '/listings/${Uri.encodeComponent(id)}/similar';
+
+  static const String activityViewed = '/activity/viewed';
+  static const String activityHistory = '/activity/history';
+  static const String activityLinkDevice = '/activity/link-device';
 
   static Uri uri(String path, [Map<String, dynamic> query = const {}]) {
     final params = <String, String>{};
@@ -114,7 +130,8 @@ class Endpoints {
       if (text.isEmpty) return;
       params[key] = text;
     });
-    return Uri.parse('${ApiConfig.baseUrl}$path')
-        .replace(queryParameters: params.isEmpty ? null : params);
+    return Uri.parse(
+      '${ApiConfig.baseUrl}$path',
+    ).replace(queryParameters: params.isEmpty ? null : params);
   }
 }

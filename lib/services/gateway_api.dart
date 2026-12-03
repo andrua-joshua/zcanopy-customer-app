@@ -50,11 +50,49 @@ class GatewayApi {
         path.startsWith('/broker/');
   }
 
+  Future<bool>? _brokerRefreshInFlight;
+
+  Future<bool> _refreshBrokerAccessToken() {
+    final inFlight = _brokerRefreshInFlight;
+    if (inFlight != null) return inFlight;
+
+    final future = _performBrokerRefresh();
+    _brokerRefreshInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_brokerRefreshInFlight, future)) {
+        _brokerRefreshInFlight = null;
+      }
+    });
+  }
+
+  Future<bool> _performBrokerRefresh() async {
+    final refresh = BrokerSession.instance.refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      final data = await refreshBrokerToken(refresh);
+      await BrokerSession.instance.applyLogin(
+        data,
+        email: BrokerSession.instance.email,
+        phoneNumber: BrokerSession.instance.phoneNumber,
+        brokerBrandName: BrokerSession.instance.brandName,
+      );
+      return BrokerSession.instance.isSignedIn;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Map<String, String>> _headers([Uri? uri]) async {
     final headers = Map<String, String>.from(ApiConfig.headers);
     headers['x-device-id'] = await DeviceIdentity.value();
-    if (uri != null && _isBrokerPath(uri.path) && BrokerSession.instance.isSignedIn) {
-      headers.addAll(BrokerSession.instance.headers);
+    if (uri != null && _isBrokerPath(uri.path)) {
+      final broker = BrokerSession.instance;
+      if (!broker.isSignedIn && broker.hasBrokerAccount) {
+        await _refreshBrokerAccessToken();
+      }
+      if (broker.isSignedIn) {
+        headers.addAll(broker.headers);
+      }
     }
     return headers;
   }
@@ -70,26 +108,29 @@ class GatewayApi {
 
     try {
       if (method == 'GET') {
-        response = await http.get(uri, headers: headers).timeout(
-              const Duration(seconds: 30),
-            );
+        response = await http
+            .get(uri, headers: headers)
+            .timeout(const Duration(seconds: 30));
       } else {
-        response = await http.post(
-          uri,
-          headers: headers,
-          body: body == null ? null : jsonEncode(body),
-        ).timeout(const Duration(seconds: 45));
+        response = await http
+            .post(
+              uri,
+              headers: headers,
+              body: body == null ? null : jsonEncode(body),
+            )
+            .timeout(const Duration(seconds: 45));
       }
     } catch (e) {
       throw ApiException(0, 'Network error: $e');
     }
 
-    if (response.statusCode == 401 && retryOnUnauthorized && !_isBrokerPath(uri.path)) {
+    if (response.statusCode == 401 &&
+        retryOnUnauthorized &&
+        !_isBrokerPath(uri.path)) {
       if (hasCustomerAccount) await _clearCustomerAccount();
       final fresh = await ensureCustomerSession(force: true);
       if (fresh != null) {
-        return _send(method, uri,
-            body: body, retryOnUnauthorized: false);
+        return _send(method, uri, body: body, retryOnUnauthorized: false);
       }
     }
 
@@ -101,11 +142,13 @@ class GatewayApi {
   }
 
   Future<Map<String, dynamic>> _put(Uri uri, {Object? body}) async {
-    final response = await http.put(
-      uri,
-      headers: await _headers(uri),
-      body: body == null ? null : jsonEncode(body),
-    ).timeout(const Duration(seconds: 45));
+    final response = await http
+        .put(
+          uri,
+          headers: await _headers(uri),
+          body: body == null ? null : jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 45));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(response.statusCode, _messageOf(response.body));
     }
@@ -173,7 +216,11 @@ class GatewayApi {
     return normalizeProperty(data);
   }
 
-  Map<String, dynamic> _shape(Uri uri, String method, Map<String, dynamic> data) {
+  Map<String, dynamic> _shape(
+    Uri uri,
+    String method,
+    Map<String, dynamic> data,
+  ) {
     final path = uri.path;
     final isRetrieve = method == 'POST' && path.contains('retrieve');
     if (method != 'GET' && !isRetrieve) return data;
@@ -219,8 +266,10 @@ class GatewayApi {
 
   // ==================== SESSION ====================
 
-  Future<String?> ensureCustomerSession(
-      {String deviceId = '', bool force = false}) async {
+  Future<String?> ensureCustomerSession({
+    String deviceId = '',
+    bool force = false,
+  }) async {
     if (!force) {
       final existing = sessionToken;
       if (existing != null && existing.isNotEmpty) return existing;
@@ -236,8 +285,7 @@ class GatewayApi {
       retryOnUnauthorized: false,
     );
 
-    final token =
-        (data['sessionToken'] ?? data['sessionId'])?.toString();
+    final token = (data['sessionToken'] ?? data['sessionId'])?.toString();
     if (token != null && token.isNotEmpty) {
       await _store.put('sessionID', token);
       final sessionId = data['sessionId']?.toString();
@@ -278,7 +326,8 @@ class GatewayApi {
       if (exp is int) return DateTime.fromMillisecondsSinceEpoch(exp * 1000);
       if (exp is String) {
         return DateTime.fromMillisecondsSinceEpoch(
-            (int.tryParse(exp) ?? 0) * 1000);
+          (int.tryParse(exp) ?? 0) * 1000,
+        );
       }
     } catch (_) {}
     return null;
@@ -315,7 +364,8 @@ class GatewayApi {
         'fullName': fullName.trim(),
         'email': email.trim(),
         'phoneNumber': phoneNumber.trim(),
-        if (idFrontUrl != null && idFrontUrl.isNotEmpty) 'idFrontUrl': idFrontUrl,
+        if (idFrontUrl != null && idFrontUrl.isNotEmpty)
+          'idFrontUrl': idFrontUrl,
         if (idBackUrl != null && idBackUrl.isNotEmpty) 'idBackUrl': idBackUrl,
       },
       retryOnUnauthorized: false,
@@ -329,10 +379,7 @@ class GatewayApi {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.brokerOtpSend),
-      body: {
-        'email': email.trim(),
-        'phoneNumber': phoneNumber.trim(),
-      },
+      body: {'email': email.trim(), 'phoneNumber': phoneNumber.trim()},
       retryOnUnauthorized: false,
     );
   }
@@ -382,11 +429,16 @@ class GatewayApi {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.brokerLogin),
-      body: {
-        'email': email.trim(),
-        'password': password,
-        'type': 'broker',
-      },
+      body: {'email': email.trim(), 'password': password, 'type': 'broker'},
+      retryOnUnauthorized: false,
+    );
+  }
+
+  Future<Map<String, dynamic>> refreshBrokerToken(String refreshToken) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.authRefresh),
+      body: {'token': refreshToken},
       retryOnUnauthorized: false,
     );
   }
@@ -456,6 +508,7 @@ class GatewayApi {
     String? idBackUrl,
     String? legalName,
     String? idNumber,
+    String? otp,
   }) {
     return _send(
       'POST',
@@ -466,17 +519,56 @@ class GatewayApi {
         'phoneNumber': phoneNumber,
         if (brokerBrandName != null && brokerBrandName.isNotEmpty)
           'brokerBrandName': brokerBrandName,
-        if (idFrontUrl != null && idFrontUrl.isNotEmpty) 'idFrontUrl': idFrontUrl,
+        if (idFrontUrl != null && idFrontUrl.isNotEmpty)
+          'idFrontUrl': idFrontUrl,
         if (idBackUrl != null && idBackUrl.isNotEmpty) 'idBackUrl': idBackUrl,
         if (legalName != null && legalName.isNotEmpty) 'legalName': legalName,
         if (idNumber != null && idNumber.isNotEmpty) 'idNumber': idNumber,
+        if (otp != null && otp.isNotEmpty) 'otp': otp,
       },
     );
   }
 
+  Future<Map<String, dynamic>> sendBrokerUpgradeOtp({
+    required String email,
+    required String phoneNumber,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.customerBrokerUpgradeOtpSend),
+      body: {'email': email.trim(), 'phoneNumber': phoneNumber.trim()},
+    );
+  }
+
+  Future<Map<String, dynamic>> verifyBrokerUpgradeOtp({
+    required String email,
+    required String phoneNumber,
+    required String otp,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.customerBrokerUpgradeOtpVerify),
+      body: {
+        'email': email.trim(),
+        'phoneNumber': phoneNumber.trim(),
+        'otp': otp.trim(),
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> fetchCustomerBrokerSession() async {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.customerBrokerSession),
+      body: {'deviceId': await DeviceIdentity.value()},
+    );
+  }
+
   Future<Map<String, dynamic>> updateCustomerPhone(String phoneNumber) {
-    return _put(Endpoints.uri(Endpoints.customerPhone),
-        body: {'phoneNumber': phoneNumber});
+    return _put(
+      Endpoints.uri(Endpoints.customerPhone),
+      body: {'phoneNumber': phoneNumber},
+    );
   }
 
   Future<Map<String, dynamic>> logoutCustomer() {
@@ -532,16 +624,19 @@ class GatewayApi {
     String? listingKind,
     bool? hasVideoTour,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.customerProperties, {
-      'page': page,
-      'limit': limit,
-      'lat': lat,
-      'lng': lng,
-      'radiusKm': radiusKm,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': hasVideoTour == true ? 'true' : null,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerProperties, {
+        'page': page,
+        'limit': limit,
+        'lat': lat,
+        'lng': lng,
+        'radiusKm': radiusKm,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': hasVideoTour == true ? 'true' : null,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getCustomerAllProperties({
@@ -554,16 +649,19 @@ class GatewayApi {
     String? listingKind,
     bool? hasVideoTour,
   }) async {
-    final data = await _send('GET', Endpoints.uri(Endpoints.customerAllProperties, {
-      'page': page,
-      'limit': limit,
-      'lat': lat,
-      'lng': lng,
-      'radiusKm': radiusKm,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': hasVideoTour == true ? 'true' : null,
-    }));
+    final data = await _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerAllProperties, {
+        'page': page,
+        'limit': limit,
+        'lat': lat,
+        'lng': lng,
+        'radiusKm': radiusKm,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': hasVideoTour == true ? 'true' : null,
+      }),
+    );
     return _withProperties(data);
   }
 
@@ -581,20 +679,23 @@ class GatewayApi {
     num? minPrice,
     num? maxPrice,
   }) async {
-    final data = await _send('GET', Endpoints.uri(Endpoints.customerExplorer, {
-      'page': page,
-      'limit': limit,
-      'location': location,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': hasVideoTour == true ? 'true' : null,
-      'brokerCode': brokerCode,
-      'brokerBrandName': brokerBrandName,
-      'subCounty': subCounty,
-      'district': district,
-      'minPrice': minPrice,
-      'maxPrice': maxPrice,
-    }));
+    final data = await _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerExplorer, {
+        'page': page,
+        'limit': limit,
+        'location': location,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': hasVideoTour == true ? 'true' : null,
+        'brokerCode': brokerCode,
+        'brokerBrandName': brokerBrandName,
+        'subCounty': subCounty,
+        'district': district,
+        'minPrice': minPrice,
+        'maxPrice': maxPrice,
+      }),
+    );
     return _withProperties(data);
   }
 
@@ -604,19 +705,28 @@ class GatewayApi {
     String? propertyType,
     String? listingKind,
   }) async {
-    final data = await _send('GET', Endpoints.uri(Endpoints.customerVideoTours, {
-      'page': page,
-      'limit': limit,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': 'true',
-    }));
+    final data = await _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerVideoTours, {
+        'page': page,
+        'limit': limit,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': 'true',
+      }),
+    );
     return _withProperties(data);
   }
 
-  Future<Map<String, dynamic>> getPropertyDetails({required String propertyId}) {
-    return _send('GET',
-        Endpoints.uri(Endpoints.customerPropertyDetails, {'propertyId': propertyId}));
+  Future<Map<String, dynamic>> getPropertyDetails({
+    required String propertyId,
+  }) {
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerPropertyDetails, {
+        'propertyId': propertyId,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> searchProperties({
@@ -635,23 +745,26 @@ class GatewayApi {
     int page = 1,
     int limit = 12,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.listingsSearch, {
-      'query': query,
-      'location': location,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': hasVideoTour == true ? 'true' : null,
-      'subCounty': subCounty,
-      'district': district,
-      'minPrice': minPrice,
-      'maxPrice': maxPrice,
-      'lat': lat,
-      'lng': lng,
-      'radiusKm': radiusKm,
-      'page': page,
-      'limit': limit,
-      'sessionToken': sessionToken,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.listingsSearch, {
+        'query': query,
+        'location': location,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': hasVideoTour == true ? 'true' : null,
+        'subCounty': subCounty,
+        'district': district,
+        'minPrice': minPrice,
+        'maxPrice': maxPrice,
+        'lat': lat,
+        'lng': lng,
+        'radiusKm': radiusKm,
+        'page': page,
+        'limit': limit,
+        'sessionToken': sessionToken,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getNearbyProperties({
@@ -664,22 +777,27 @@ class GatewayApi {
     int page = 1,
     int limit = 20,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.listingsNearby, {
-      'lat': lat,
-      'long': long,
-      'radiusKm': radiusKm,
-      'propertyType': propertyType,
-      'listingKind': listingKind,
-      'hasVideoTour': hasVideoTour == true ? 'true' : null,
-      'page': page,
-      'limit': limit,
-      'sessionToken': sessionToken,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.listingsNearby, {
+        'lat': lat,
+        'long': long,
+        'radiusKm': radiusKm,
+        'propertyType': propertyType,
+        'listingKind': listingKind,
+        'hasVideoTour': hasVideoTour == true ? 'true' : null,
+        'page': page,
+        'limit': limit,
+        'sessionToken': sessionToken,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getFeaturedProperties({int limit = 6}) {
-    return _send('GET',
-        Endpoints.uri(Endpoints.featuredProperties, {'limit': limit}));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.featuredProperties, {'limit': limit}),
+    );
   }
 
   Future<Map<String, dynamic>> getBrokerPropertiesForCustomer({
@@ -687,12 +805,15 @@ class GatewayApi {
     int page = 1,
     int limit = 12,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.customerBrokerProperties, {
-      'brokerCode': brokerCode,
-      'page': page,
-      'limit': limit,
-      'sessionToken': sessionToken,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerBrokerProperties, {
+        'brokerCode': brokerCode,
+        'page': page,
+        'limit': limit,
+        'sessionToken': sessionToken,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getOwnerProperties({
@@ -702,30 +823,37 @@ class GatewayApi {
     String? location,
     String? propertyType,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.listingsProperties, {
-      'user_id': brokerCode,
-      'page': page,
-      'limit': limit,
-      'location': location,
-      'propertyType': propertyType,
-      'sessionToken': sessionToken,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.listingsProperties, {
+        'user_id': brokerCode,
+        'page': page,
+        'limit': limit,
+        'location': location,
+        'propertyType': propertyType,
+        'sessionToken': sessionToken,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> resolveLocationName({
     required double lat,
     required double long,
   }) {
-    return _send('GET',
-        Endpoints.uri(Endpoints.resolveLocationName, {'lat': lat, 'long': long}));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.resolveLocationName, {'lat': lat, 'long': long}),
+    );
   }
 
   Future<Map<String, dynamic>> getCurrentLocation({
     required double lat,
     required double long,
   }) {
-    return _send('GET',
-        Endpoints.uri(Endpoints.currentLocation, {'lat': lat, 'long': long}));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.currentLocation, {'lat': lat, 'long': long}),
+    );
   }
 
   // ==================== FAVORITES ====================
@@ -754,7 +882,9 @@ class GatewayApi {
 
   Future<Map<String, dynamic>> getFavorites({int page = 1, int limit = 50}) {
     return _send(
-        'GET', Endpoints.uri(Endpoints.favorites, {'page': page, 'limit': limit}));
+      'GET',
+      Endpoints.uri(Endpoints.favorites, {'page': page, 'limit': limit}),
+    );
   }
 
   // ==================== COMMENTS ====================
@@ -788,9 +918,12 @@ class GatewayApi {
     int limit = 10,
   }) {
     return _send(
-        'GET',
-        Endpoints.uri(Endpoints.propertyComments(propertyId),
-            {'page': page, 'limit': limit}));
+      'GET',
+      Endpoints.uri(Endpoints.propertyComments(propertyId), {
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   // ==================== SEARCH HISTORY ====================
@@ -823,8 +956,7 @@ class GatewayApi {
         if (hasVideoTour != null) 'hasVideoTour': hasVideoTour,
         if (customerId != null) 'customerId': customerId,
         if (filters != null) 'filters': filters,
-        if (resultPropertyIds != null)
-          'resultPropertyIds': resultPropertyIds,
+        if (resultPropertyIds != null) 'resultPropertyIds': resultPropertyIds,
         if (resultCount != null) 'resultCount': resultCount,
         if (minPrice != null) 'minPrice': minPrice,
         if (maxPrice != null) 'maxPrice': maxPrice,
@@ -846,12 +978,11 @@ class GatewayApi {
     );
   }
 
-  Future<Map<String, dynamic>> getSearches({
-    int page = 1,
-    int limit = 10,
-  }) {
+  Future<Map<String, dynamic>> getSearches({int page = 1, int limit = 10}) {
     return _send(
-        'GET', Endpoints.uri(Endpoints.searches, {'page': page, 'limit': limit}));
+      'GET',
+      Endpoints.uri(Endpoints.searches, {'page': page, 'limit': limit}),
+    );
   }
 
   // ==================== BOOKINGS ====================
@@ -861,12 +992,18 @@ class GatewayApi {
     int limit = 10,
   }) {
     return _send(
-        'GET', Endpoints.uri(Endpoints.customerBookings, {'page': page, 'limit': limit}));
+      'GET',
+      Endpoints.uri(Endpoints.customerBookings, {'page': page, 'limit': limit}),
+    );
   }
 
   Future<Map<String, dynamic>> getBookingsBySession() {
     return _send(
-        'GET', Endpoints.uri(Endpoints.bookingsBySession, {'sessionToken': sessionToken}));
+      'GET',
+      Endpoints.uri(Endpoints.bookingsBySession, {
+        'sessionToken': sessionToken,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getBookingsByPhone({
@@ -874,11 +1011,14 @@ class GatewayApi {
     int page = 1,
     int limit = 10,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.customerBookingsPhone, {
-      'customerPhone': customerPhone,
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerBookingsPhone, {
+        'customerPhone': customerPhone,
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getLegacyBookings({
@@ -886,11 +1026,14 @@ class GatewayApi {
     int page = 1,
     int limit = 10,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.legacyBookings, {
-      'user_id': brokerCode,
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.legacyBookings, {
+        'user_id': brokerCode,
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> retrieveBooking({
@@ -954,16 +1097,14 @@ class GatewayApi {
 
   // ==================== PAYMENTS ====================
 
-  Future<Map<String, dynamic>> getTransactions({
-    int page = 1,
-    int limit = 20,
-  }) {
+  Future<Map<String, dynamic>> getTransactions({int page = 1, int limit = 20}) {
     return _send(
-        'GET',
-        Endpoints.uri(
-          Endpoints.customerTransactions,
-          {'page': page, 'limit': limit},
-        ));
+      'GET',
+      Endpoints.uri(Endpoints.customerTransactions, {
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> getTransactionRecords({
@@ -971,11 +1112,14 @@ class GatewayApi {
     int page = 1,
     int limit = 20,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.transactionRecords, {
-      'user_id': userId,
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.transactionRecords, {
+        'user_id': userId,
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> initiatePayment({
@@ -986,11 +1130,7 @@ class GatewayApi {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.initiatePayment),
-      body: {
-        'phoneNumber': phoneNumber,
-        'amount': amount,
-        'userId': userId,
-      },
+      body: {'phoneNumber': phoneNumber, 'amount': amount, 'userId': userId},
     );
   }
 
@@ -1043,10 +1183,13 @@ class GatewayApi {
     int page = 1,
     int limit = 20,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.webCustomerBookings, {
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.webCustomerBookings, {
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> setBookingEscrow({
@@ -1087,10 +1230,10 @@ class GatewayApi {
     int page = 1,
     int limit = 50,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.brokerBookings, {
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.brokerBookings, {'page': page, 'limit': limit}),
+    );
   }
 
   Future<Map<String, dynamic>> getBrokerWallet() {
@@ -1101,10 +1244,13 @@ class GatewayApi {
     int page = 1,
     int limit = 20,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.brokerWalletTransactions, {
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.brokerWalletTransactions, {
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   Future<Map<String, dynamic>> requestBrokerWithdrawalOtp({
@@ -1146,10 +1292,13 @@ class GatewayApi {
     int page = 1,
     int limit = 50,
   }) {
-    return _send('GET', Endpoints.uri(Endpoints.customerNotifications, {
-      'page': page,
-      'limit': limit,
-    }));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerNotifications, {
+        'page': page,
+        'limit': limit,
+      }),
+    );
   }
 
   // ==================== SUBSCRIPTIONS ====================
@@ -1162,7 +1311,9 @@ class GatewayApi {
     required String brokerCode,
   }) {
     return _send(
-        'GET', Endpoints.uri(Endpoints.subscriptionDetails, {'brokerCode': brokerCode}));
+      'GET',
+      Endpoints.uri(Endpoints.subscriptionDetails, {'brokerCode': brokerCode}),
+    );
   }
 
   Future<Map<String, dynamic>> getBrokerDashboard() {
@@ -1209,7 +1360,10 @@ class GatewayApi {
   }
 
   Future<Map<String, dynamic>> getCustomerBrokerSummary(String brokerCode) {
-    return _send('GET', Endpoints.uri(Endpoints.customerBrokerSummary(brokerCode)));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.customerBrokerSummary(brokerCode)),
+    );
   }
 
   // ==================== FEEDBACK / ACCOUNT ====================
@@ -1236,15 +1390,19 @@ class GatewayApi {
   Future<Map<String, dynamic>> requestAccountDeletionOtp({
     required String userId,
   }) {
-    return _send('POST', Endpoints.uri(Endpoints.accountDeletionOtp),
-        body: {'userId': userId});
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.accountDeletionOtp),
+      body: {'userId': userId},
+    );
   }
 
-  Future<Map<String, dynamic>> deleteUserAccount({
-    required String userId,
-  }) {
-    return _send('POST', Endpoints.uri(Endpoints.deleteUserAccount),
-        body: {'userID': userId});
+  Future<Map<String, dynamic>> deleteUserAccount({required String userId}) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.deleteUserAccount),
+      body: {'userID': userId},
+    );
   }
 
   Future<Map<String, dynamic>> changePasswordOtp({
@@ -1265,8 +1423,11 @@ class GatewayApi {
     required String id,
     required Map<String, dynamic> fields,
   }) {
-    return _send('POST', Endpoints.uri(Endpoints.updateUserField),
-        body: {'id': id, 'fields': fields});
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.updateUserField),
+      body: {'id': id, 'fields': fields},
+    );
   }
 
   Future<Map<String, dynamic>> saveUserInfo({
@@ -1312,19 +1473,22 @@ class GatewayApi {
     double? lng,
     String? subCounty,
     String? district,
+    int? maxProperties,
   }) {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.properties),
       body: {
         'brokersUniqueCode': brokerCode,
+        if (maxProperties != null) 'maxProperties': maxProperties,
         'title': title,
         'description': description,
         'propertyType': propertyType,
         'listingKind': listingKind ?? 'rent',
         if (bedrooms != null) 'bedrooms': bedrooms,
         if (bathrooms != null) 'bathrooms': bathrooms,
-        if (measurement != null && measurement.isNotEmpty) 'measurement': measurement,
+        if (measurement != null && measurement.isNotEmpty)
+          'measurement': measurement,
         if (areaSqm != null) 'areaSqm': areaSqm,
         'location': location,
         'price': price,
@@ -1343,25 +1507,29 @@ class GatewayApi {
     required String propertyId,
     required Map<String, dynamic> updates,
   }) async {
-    final response = await _send('POST',
-        Endpoints.uri('${Endpoints.properties}/$propertyId'),
-        body: updates);
+    final response = await _send(
+      'POST',
+      Endpoints.uri('${Endpoints.properties}/$propertyId'),
+      body: updates,
+    );
     return response;
   }
 
-  Future<Map<String, dynamic>> deleteProperty({
-    required String propertyId,
-  }) {
-    return _send('POST',
-        Endpoints.uri('${Endpoints.properties}/$propertyId/delete'));
+  Future<Map<String, dynamic>> deleteProperty({required String propertyId}) {
+    return _send(
+      'POST',
+      Endpoints.uri('${Endpoints.properties}/$propertyId/delete'),
+    );
   }
 
   Future<Map<String, dynamic>> updatePropertyAvailability({
     required String propertyId,
     required bool isAvailable,
   }) {
-    return _put(Endpoints.uri('${Endpoints.properties}/$propertyId/availability'),
-        body: {'isAvailable': isAvailable});
+    return _put(
+      Endpoints.uri('${Endpoints.properties}/$propertyId/availability'),
+      body: {'isAvailable': isAvailable},
+    );
   }
 
   // ==================== UPLOAD ====================
@@ -1379,6 +1547,210 @@ class GatewayApi {
         'contentType': contentType,
         'folder': folder,
       },
+    );
+  }
+
+  Future<Map<String, dynamic>> makeUploadPublic({required String key}) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.uploadPublic),
+      body: {'key': key},
+    );
+  }
+
+  // ==================== RECOMMENDATIONS / ACTIVITY ====================
+
+  Future<Map<String, dynamic>> getRecommendations({
+    String listingType = 'rent',
+    String currency = 'UGX',
+    List<String>? propertyTypes,
+    num? budgetMin,
+    num? budgetMax,
+    int? bedrooms,
+    int? bathrooms,
+    num? minSizeSqm,
+    Map<String, dynamic>? location,
+    List<String>? amenities,
+    List<String>? mustHaveAmenities,
+    Map<String, double>? weights,
+    int? minScore,
+    int limit = 10,
+    int offset = 0,
+    String? query,
+    bool personalize = true,
+  }) {
+    final customerId = _store.get('customerId')?.toString();
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.recommendations),
+      body: {
+        'listingType': listingType,
+        'currency': currency,
+        'limit': limit,
+        'offset': offset,
+        'personalize': personalize,
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+        if (propertyTypes != null && propertyTypes.isNotEmpty)
+          'propertyTypes': propertyTypes,
+        if (budgetMin != null) 'budgetMin': budgetMin,
+        if (budgetMax != null) 'budgetMax': budgetMax,
+        if (bedrooms != null) 'bedrooms': bedrooms,
+        if (bathrooms != null) 'bathrooms': bathrooms,
+        if (minSizeSqm != null) 'minSizeSqm': minSizeSqm,
+        if (location != null && location.isNotEmpty) 'location': location,
+        if (amenities != null && amenities.isNotEmpty) 'amenities': amenities,
+        if (mustHaveAmenities != null && mustHaveAmenities.isNotEmpty)
+          'mustHaveAmenities': mustHaveAmenities,
+        if (weights != null && weights.isNotEmpty) 'weights': weights,
+        if (minScore != null) 'minScore': minScore,
+        if (query != null && query.isNotEmpty) 'query': query,
+      },
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getRecommendationProperties({
+    String listingType = 'rent',
+    String currency = 'UGX',
+    List<String>? propertyTypes,
+    num? budgetMin,
+    num? budgetMax,
+    int? bedrooms,
+    int? bathrooms,
+    num? minSizeSqm,
+    Map<String, dynamic>? location,
+    List<String>? amenities,
+    int minScore = 40,
+    int limit = 12,
+    int offset = 0,
+    String? query,
+    bool personalize = true,
+  }) async {
+    final data = await getRecommendations(
+      listingType: listingType,
+      currency: currency,
+      propertyTypes: propertyTypes,
+      budgetMin: budgetMin,
+      budgetMax: budgetMax,
+      bedrooms: bedrooms,
+      bathrooms: bathrooms,
+      minSizeSqm: minSizeSqm,
+      location: location,
+      amenities: amenities,
+      minScore: minScore,
+      limit: limit,
+      offset: offset,
+      query: query,
+      personalize: personalize,
+    );
+    final raw = data['items'];
+    if (raw is! List) return const <Map<String, dynamic>>[];
+    return raw.whereType<Map>().map((e) {
+      final match = Map<String, dynamic>.from(e);
+      final listing = match['listing'];
+      final normalized = listing is Map
+          ? normalizeProperty(Map<String, dynamic>.from(listing))
+          : <String, dynamic>{};
+      normalized['score'] = match['score'];
+      normalized['breakdown'] = match['breakdown'];
+      normalized['reasons'] = match['reasons'];
+      return normalized;
+    }).toList();
+  }
+
+  Future<Map<String, dynamic>> getSimilarProperties({
+    required String propertyId,
+    int limit = 6,
+    int minScore = 40,
+  }) async {
+    final customerId = _store.get('customerId')?.toString();
+    final data = await _send(
+      'GET',
+      Endpoints.uri(Endpoints.similarListings(propertyId), {
+        'limit': limit,
+        'minScore': minScore,
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+      }),
+    );
+    return _withProperties(data);
+  }
+
+  Future<void> recordPropertyView({
+    required String propertyId,
+    String source = 'mobile_details',
+  }) async {
+    if (propertyId.trim().isEmpty) return;
+    final customerId = _store.get('customerId')?.toString();
+    await _send(
+      'POST',
+      Endpoints.uri(Endpoints.activityViewed),
+      body: {
+        'propertyId': propertyId,
+        'source': source,
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+      },
+    );
+  }
+
+  Future<void> linkCurrentDeviceToAccount({String? customerId}) async {
+    final id = (customerId ?? _store.get('customerId')?.toString() ?? '')
+        .trim();
+    if (id.isEmpty) return;
+    await _send(
+      'POST',
+      Endpoints.uri(Endpoints.activityLinkDevice),
+      body: {'customerId': id},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getRecommendationTemplates() async {
+    final data = await _send(
+      'GET',
+      Endpoints.uri(Endpoints.recommendationTemplates),
+    );
+    final raw = data['templates'];
+    if (raw is! List) return const <Map<String, dynamic>>[];
+    return raw.whereType<Map>().map(Map<String, dynamic>.from).toList();
+  }
+
+  Future<Map<String, dynamic>> setSelectedRecommendationTemplate(
+    String templateKey,
+  ) {
+    final customerId = _store.get('customerId')?.toString();
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.recommendationTemplateSelect),
+      body: {
+        'templateKey': templateKey,
+        'source': 'onboarding',
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> getRecommendationProfile() {
+    final customerId = _store.get('customerId')?.toString();
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.recommendationProfile, {
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+      }),
+    );
+  }
+
+  Future<Map<String, dynamic>> getActivityHistory({int limit = 12}) {
+    final customerId = _store.get('customerId')?.toString();
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.activityHistory, {
+        'limit': limit,
+        if (customerId != null && customerId.isNotEmpty)
+          'customerId': customerId,
+      }),
     );
   }
 }

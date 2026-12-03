@@ -1,10 +1,10 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/bookings.dart';
 import 'package:zcanopy/pages/payments.dart';
-import 'package:zcanopy/pages/properties.dart';
+import 'package:zcanopy/pages/sell.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/notification_inbox.dart';
@@ -16,8 +16,11 @@ class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 
   static int countUnreadNotifications(
-      List<Map<String, dynamic>> notifications) {
-    return notifications.where((notification) => !(notification['read'] ?? false)).length;
+    List<Map<String, dynamic>> notifications,
+  ) {
+    return notifications
+        .where((notification) => !(notification['read'] ?? false))
+        .length;
   }
 
   @override
@@ -38,7 +41,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
   bool _isLoadingMore = false;
   String? _error;
 
-  int get _unreadCount => NotificationsPage.countUnreadNotifications(_notifications);
+  int get _unreadCount =>
+      NotificationsPage.countUnreadNotifications(_notifications);
 
   @override
   void initState() {
@@ -143,10 +147,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 .map((item) => item['id']?.toString())
                 .where((id) => id != null && id.isNotEmpty)
                 .toSet();
-            _notifications.addAll(fetched.where((item) {
-              final id = item['id']?.toString();
-              return id == null || id.isEmpty || !existingIds.contains(id);
-            }));
+            _notifications.addAll(
+              fetched.where((item) {
+                final id = item['id']?.toString();
+                return id == null || id.isEmpty || !existingIds.contains(id);
+              }),
+            );
             _page++;
           }
           _total = (response['total'] ?? _notifications.length) is num
@@ -171,7 +177,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   List<Map<String, dynamic>> _preserveLocalReadState(
-      List<Map<String, dynamic>> fetched) {
+    List<Map<String, dynamic>> fetched,
+  ) {
     if (_notifications.isEmpty) return fetched;
     final localById = <String, Map<String, dynamic>>{};
     for (final item in _notifications) {
@@ -241,28 +248,30 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       child: CircularProgressIndicator(color: context.appGold),
                     )
                   : _notifications.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.builder(
-                          controller: _scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                          itemCount: _notifications.length +
-                              (_isLoadingMore ? 2 : 1),
-                          itemBuilder: (context, index) {
-                            if (index == 0) return _buildInboxHeader();
-                            if (index == _notifications.length + 1) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 18),
-                                child: Center(
-                                  child: CircularProgressIndicator(
-                                      color: context.appGold),
-                                ),
-                              );
-                            }
-                            return _buildNotificationItem(
-                                _notifications[index - 1]);
-                          },
-                        ),
+                  ? _buildEmptyState()
+                  : ListView.builder(
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      itemCount:
+                          _notifications.length + (_isLoadingMore ? 2 : 1),
+                      itemBuilder: (context, index) {
+                        if (index == 0) return _buildInboxHeader();
+                        if (index == _notifications.length + 1) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 18),
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: context.appGold,
+                              ),
+                            ),
+                          );
+                        }
+                        return _buildNotificationItem(
+                          _notifications[index - 1],
+                        );
+                      },
+                    ),
             ),
     );
   }
@@ -314,8 +323,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 color: context.appChampagne,
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.notifications_none,
-                  size: 56, color: context.appGoldDeep),
+              child: Icon(
+                Icons.notifications_none,
+                size: 56,
+                color: context.appGoldDeep,
+              ),
             ),
             const SizedBox(height: 22),
             Text(
@@ -339,8 +351,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
               style: FilledButton.styleFrom(
                 backgroundColor: context.appGoldDeep,
                 foregroundColor: context.appNight,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 14,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),
@@ -358,8 +372,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         SizedBox(height: MediaQuery.of(context).size.height * 0.22),
-        Icon(Icons.mark_email_read_outlined,
-            size: 72, color: context.appLine),
+        Icon(Icons.mark_email_read_outlined, size: 72, color: context.appLine),
         const SizedBox(height: 18),
         Text(
           'No notifications yet',
@@ -400,11 +413,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         border: Border.all(color: context.appLine),
       ),
       child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
         ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         leading: Container(
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
@@ -494,7 +507,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
       case 'new_property':
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => PropertiesPage()),
+          MaterialPageRoute(builder: (_) => const SellPage()),
         );
         break;
       default:
