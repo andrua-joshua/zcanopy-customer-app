@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:zcanopy/pages/welcome.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -74,7 +73,11 @@ void main() async {
   runApp(const ZCanopy());
 
   // Initialize async services in background
-  await _initializeServices();
+  try {
+    await _initializeServices();
+  } catch (e) {
+    debugPrint('Background service init failed: $e');
+  }
 }
 
 Future<void> _initializeServices() async {
@@ -131,7 +134,7 @@ class SplashWrapper extends StatefulWidget {
 
 class _SplashWrapperState extends State<SplashWrapper> {
   final database = Hive.box('myStore');
-  var userID;
+  String? userID;
 
   @override
   void initState() {
@@ -181,7 +184,6 @@ class _SplashWrapperState extends State<SplashWrapper> {
       }
     });
   }
-
 
   Future<void> _storeNotification(RemoteMessage message) async {
     await NotificationInbox.append(

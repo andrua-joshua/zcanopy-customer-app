@@ -2284,6 +2284,12 @@ class _SimilarPropertiesState extends State<_SimilarProperties> {
       final res = await GatewayApi().getSimilarProperties(
         propertyId: widget.currentId,
         limit: 6,
+        listingKind: widget.currentListingKind.isEmpty
+            ? null
+            : widget.currentListingKind,
+        propertyType: widget.currentType == 'Apartment'
+            ? null
+            : widget.currentType,
       );
       final raw = res['properties'];
       final list = raw is List

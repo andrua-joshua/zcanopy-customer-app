@@ -227,7 +227,7 @@ class _OnBoardingScreenState extends State<OnBoardingScreen> {
           initialIntent: _intent,
           initialAreas: _areas,
           onBack: () => _goTo(_OnboardingStep.intro),
-          onSkip: () => _goTo(_OnboardingStep.allSet),
+          onSkip: () => _goTo(_OnboardingStep.templates),
           onContinue: _finishPreferences,
         );
       case _OnboardingStep.templates:

@@ -126,6 +126,7 @@ class _HomePageState extends State<HomeScreen> {
   String _locationLabel = 'Kampala';
 
   bool isLoading = true;
+  bool _initialLoading = false;
   bool isLoadingMore = false;
   //bool isGridView = false;
   bool showReels = false;
@@ -306,39 +307,90 @@ class _HomePageState extends State<HomeScreen> {
   }
 
   Future<void> _loadVideoTours() async {
+    List<Map<String, dynamic>> tours = const [];
+
     try {
       final response = await _apiService.getVideoTours(page: 1, limit: 12);
-      final tours = (response['properties'] as List? ?? [])
+      tours = (response['properties'] as List? ?? [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .where((p) => (p['video'] ?? '').toString().isNotEmpty)
           .toList();
-      if (!mounted) return;
-      setState(() {
-        _videoTours = tours;
-        _rebuildReels();
-      });
     } catch (e) {
       debugPrint('Home video tours error: $e');
     }
+
+    if (tours.isEmpty) {
+      try {
+        final response = await _apiService.searchProperties(
+          limit: 12,
+          hasVideoTour: true,
+        );
+        tours = (response['properties'] as List? ?? [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .where((p) => (p['video'] ?? '').toString().isNotEmpty)
+            .toList();
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _videoTours = tours;
+      _rebuildReels();
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> _fallbackProperties({
+    required int page,
+    required int limit,
+  }) async {
+    try {
+      final response = await _apiService.getCustomerAllProperties(
+        page: page,
+        limit: limit,
+      );
+      final result = (response['properties'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (result.isNotEmpty) return result;
+    } catch (_) {}
+    try {
+      final response = await _apiService.getFeaturedProperties(limit: limit);
+      return (response['properties'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Map<String, dynamic>? _onboardingRecommendationLocation() {
+    final areas = database.get('onboardingAreas');
+    final cleanAreas = areas is List
+        ? areas
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList()
+        : const <String>[];
+    if (cleanAreas.isEmpty) return null;
+    return {'areas': cleanAreas, 'city': _locationLabel};
   }
 
   Future<void> loadInitialData() async {
+    if (_initialLoading) return;
+    _initialLoading = true;
     final isSessionValid = await SessionService.validateSession();
     if (!isSessionValid) {
-      if (mounted) {
-        setState(() {
-          _loadFailed = true;
-          isLoading = false;
-        });
-      }
-      return;
+      debugPrint('Home session is not valid; trying anonymous/public fallback');
     }
 
     try {
       List<Map<String, dynamic>> fetched = [];
       try {
         fetched = await _apiService.getRecommendationProperties(
+          templateKey: database.get('recommendationTemplateKey')?.toString(),
+          location: _onboardingRecommendationLocation(),
           limit: 12,
           offset: 0,
         );
@@ -346,13 +398,7 @@ class _HomePageState extends State<HomeScreen> {
         fetched = [];
       }
       if (fetched.isEmpty) {
-        final response = await _apiService.getCustomerAllProperties(
-          page: 1,
-          limit: 12,
-        );
-        fetched = (response['properties'] as List? ?? [])
-            .whereType<Map<String, dynamic>>()
-            .toList();
+        fetched = await _fallbackProperties(page: 1, limit: 12);
       }
       if (mounted) {
         setState(() {
@@ -360,13 +406,13 @@ class _HomePageState extends State<HomeScreen> {
           displayedProperties = List.from(fetched);
           _page = 1;
           _hasMore = fetched.length >= 12;
-          _loadFailed = false;
+          _loadFailed = fetched.isEmpty;
           isLoading = false;
           _rebuildReels();
         });
       }
     } catch (e) {
-      print('Load properties error: $e');
+      debugPrint('Load properties error: $e');
       if (mounted) {
         setState(() {
           allProperties = [];
@@ -377,6 +423,8 @@ class _HomePageState extends State<HomeScreen> {
           _rebuildReels();
         });
       }
+    } finally {
+      _initialLoading = false;
     }
   }
 
@@ -387,6 +435,8 @@ class _HomePageState extends State<HomeScreen> {
       List<Map<String, dynamic>> next = [];
       try {
         next = await _apiService.getRecommendationProperties(
+          templateKey: database.get('recommendationTemplateKey')?.toString(),
+          location: _onboardingRecommendationLocation(),
           limit: 12,
           offset: _page * 12,
         );
@@ -394,13 +444,7 @@ class _HomePageState extends State<HomeScreen> {
         next = [];
       }
       if (next.isEmpty) {
-        final response = await _apiService.getCustomerAllProperties(
-          page: _page + 1,
-          limit: 12,
-        );
-        next = (response['properties'] as List? ?? [])
-            .whereType<Map<String, dynamic>>()
-            .toList();
+        next = await _fallbackProperties(page: _page + 1, limit: 12);
       }
       if (mounted) {
         setState(() {
@@ -415,7 +459,7 @@ class _HomePageState extends State<HomeScreen> {
         });
       }
     } catch (e) {
-      print('Load more properties error: $e');
+      debugPrint('Load more properties error: $e');
       if (mounted) setState(() => _hasMore = false);
     } finally {
       if (mounted) setState(() => isLoadingMore = false);

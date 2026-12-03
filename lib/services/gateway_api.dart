@@ -1560,8 +1560,63 @@ class GatewayApi {
 
   // ==================== RECOMMENDATIONS / ACTIVITY ====================
 
+  static Map<String, dynamic> _recommendationLocation(
+    Map<String, dynamic> location,
+  ) {
+    final lat = location['lat'] is num
+        ? location['lat'] as num
+        : num.tryParse(location['lat']?.toString() ?? '');
+    final lonRaw = location['lon'] ?? location['lng'];
+    final lon = lonRaw is num ? lonRaw : num.tryParse(lonRaw?.toString() ?? '');
+    final radiusRaw = location['radiusKm'] ?? location['radius'];
+    final radiusKm = radiusRaw is num
+        ? radiusRaw
+        : num.tryParse(radiusRaw?.toString() ?? '');
+
+    final boxRaw = location['box'];
+    final box = boxRaw is Map ? Map<String, dynamic>.from(boxRaw) : location;
+    final latMin = box['latMin'] is num
+        ? box['latMin'] as num
+        : num.tryParse(box['latMin']?.toString() ?? '');
+    final latMax = box['latMax'] is num
+        ? box['latMax'] as num
+        : num.tryParse(box['latMax']?.toString() ?? '');
+    final lonMin = box['lonMin'] is num
+        ? box['lonMin'] as num
+        : num.tryParse(box['lonMin']?.toString() ?? '');
+    final lonMax = box['lonMax'] is num
+        ? box['lonMax'] as num
+        : num.tryParse(box['lonMax']?.toString() ?? '');
+    final hasBox =
+        latMin != null && latMax != null && lonMin != null && lonMax != null;
+
+    final areas = location['areas'];
+    return {
+      if (lat != null && lon != null) 'lat': lat.toDouble(),
+      if (lat != null && lon != null) 'lon': lon.toDouble(),
+      'hasPoint': location['hasPoint'] == true || (lat != null && lon != null),
+      if (radiusKm != null) 'radiusKm': radiusKm.toDouble(),
+      'hasRadius': location['hasRadius'] == true || radiusKm != null,
+      if (areas is List)
+        'areas': areas
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList(),
+      if (location['district']?.toString().isNotEmpty ?? false)
+        'district': location['district'].toString(),
+      if (location['city']?.toString().isNotEmpty ?? false)
+        'city': location['city'].toString(),
+      'hasBox': hasBox,
+      if (hasBox) 'latMin': latMin.toDouble(),
+      if (hasBox) 'latMax': latMax.toDouble(),
+      if (hasBox) 'lonMin': lonMin.toDouble(),
+      if (hasBox) 'lonMax': lonMax.toDouble(),
+    };
+  }
+
   Future<Map<String, dynamic>> getRecommendations({
-    String listingType = 'rent',
+    String? listingType,
+    String? templateKey,
     String currency = 'UGX',
     List<String>? propertyTypes,
     num? budgetMin,
@@ -1578,39 +1633,58 @@ class GatewayApi {
     int offset = 0,
     String? query,
     bool personalize = true,
+    bool strictPropertyType = true,
+    bool strictMinPrice = true,
   }) {
     final customerId = _store.get('customerId')?.toString();
+    final cleanLocation = location == null || location.isEmpty
+        ? null
+        : _recommendationLocation(location);
     return _send(
       'POST',
       Endpoints.uri(Endpoints.recommendations),
       body: {
-        'listingType': listingType,
+        if (listingType != null && listingType.isNotEmpty)
+          'listingType': listingType,
+        if (templateKey != null && templateKey.isNotEmpty)
+          'templateKey': templateKey,
         'currency': currency,
         'limit': limit,
+        'hasLimit': limit > 0,
         'offset': offset,
+        'hasOffset': offset != 0,
         'personalize': personalize,
+        'strictPropertyType': strictPropertyType,
+        'strictMinPrice': strictMinPrice,
         if (customerId != null && customerId.isNotEmpty)
           'customerId': customerId,
         if (propertyTypes != null && propertyTypes.isNotEmpty)
           'propertyTypes': propertyTypes,
-        if (budgetMin != null) 'budgetMin': budgetMin,
-        if (budgetMax != null) 'budgetMax': budgetMax,
+        if (budgetMin != null) 'budgetMin': budgetMin.toDouble(),
+        if (budgetMin != null) 'hasBudgetMin': true,
+        if (budgetMax != null) 'budgetMax': budgetMax.toDouble(),
+        if (budgetMax != null) 'hasBudgetMax': true,
         if (bedrooms != null) 'bedrooms': bedrooms,
+        if (bedrooms != null) 'hasBedrooms': true,
         if (bathrooms != null) 'bathrooms': bathrooms,
-        if (minSizeSqm != null) 'minSizeSqm': minSizeSqm,
-        if (location != null && location.isNotEmpty) 'location': location,
+        if (bathrooms != null) 'hasBathrooms': true,
+        if (minSizeSqm != null) 'minSizeSqm': minSizeSqm.toDouble(),
+        if (minSizeSqm != null) 'hasMinSizeSqm': true,
+        if (cleanLocation != null) 'location': cleanLocation,
         if (amenities != null && amenities.isNotEmpty) 'amenities': amenities,
         if (mustHaveAmenities != null && mustHaveAmenities.isNotEmpty)
           'mustHaveAmenities': mustHaveAmenities,
         if (weights != null && weights.isNotEmpty) 'weights': weights,
         if (minScore != null) 'minScore': minScore,
+        if (minScore != null) 'hasMinScore': true,
         if (query != null && query.isNotEmpty) 'query': query,
       },
     );
   }
 
   Future<List<Map<String, dynamic>>> getRecommendationProperties({
-    String listingType = 'rent',
+    String? listingType,
+    String? templateKey,
     String currency = 'UGX',
     List<String>? propertyTypes,
     num? budgetMin,
@@ -1628,6 +1702,7 @@ class GatewayApi {
   }) async {
     final data = await getRecommendations(
       listingType: listingType,
+      templateKey: templateKey,
       currency: currency,
       propertyTypes: propertyTypes,
       budgetMin: budgetMin,
@@ -1662,18 +1737,41 @@ class GatewayApi {
     required String propertyId,
     int limit = 6,
     int minScore = 40,
+    String? listingKind,
+    String? propertyType,
   }) async {
     final customerId = _store.get('customerId')?.toString();
-    final data = await _send(
-      'GET',
-      Endpoints.uri(Endpoints.similarListings(propertyId), {
-        'limit': limit,
-        'minScore': minScore,
-        if (customerId != null && customerId.isNotEmpty)
-          'customerId': customerId,
-      }),
+    try {
+      final data = await _send(
+        'GET',
+        Endpoints.uri(Endpoints.similarListings(propertyId), {
+          'limit': limit,
+          'minScore': minScore,
+          if (customerId != null && customerId.isNotEmpty)
+            'customerId': customerId,
+        }),
+      );
+      final props = _withProperties(data)['properties'];
+      if (props is List && props.isNotEmpty) return _withProperties(data);
+    } catch (_) {}
+
+    final fallback = await searchProperties(
+      query: '',
+      propertyType: propertyType,
+      listingKind: listingKind,
+      limit: 12,
+      page: 1,
     );
-    return _withProperties(data);
+    final normalized = _withProperties(fallback);
+    final props = normalized['properties'];
+    if (props is List) {
+      normalized['properties'] = props
+          .whereType<Map<String, dynamic>>()
+          .where((p) => p['id']?.toString() != propertyId)
+          .take(limit)
+          .toList();
+    }
+    return normalized;
   }
 
   Future<void> recordPropertyView({
