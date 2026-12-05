@@ -13,6 +13,8 @@ import 'package:zcanopy/pages/loadIndicator.dart';
 import 'package:zcanopy/pages/reels_page.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/funnel_tracker.dart';
+import 'package:zcanopy/services/push_service.dart';
 import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/pages/notifications.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -508,6 +510,18 @@ class _HomePageState extends State<HomeScreen> {
       _rebuildReels();
     });
 
+    // The `search` stage itself is recorded server side when recordSearch lands;
+    // this only attaches the filter intent to the session.
+    FunnelTracker.instance.setIntent(<String, dynamic>{
+      'query': selectedType == 'All' ? null : selectedType,
+      'propertyType': selectedType == 'All' ? null : selectedType,
+      'area': selectedSubCounty == 'All' ? selectedLocation : selectedSubCounty,
+      'district': selectedDistrict == 'All' ? null : selectedDistrict,
+      'minPrice': minPrice,
+      'maxPrice': maxPriceVal,
+      'resultCount': displayedProperties.length,
+    });
+
     unawaited(
       _apiService
           .recordSearch(
@@ -879,12 +893,23 @@ class _HomePageState extends State<HomeScreen> {
       margin: margin ?? const EdgeInsets.only(bottom: 24),
       isSaved: _isSaved,
       onToggleSave: (id) => _toggleSaveProperty(property),
-      onOpen: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PropertyDetailsPage(property: property),
-        ),
-      ),
+      onOpen: () {
+        // Which listing the user chose, and from where — this is the link
+        // between the search and the view that the funnel cannot see otherwise.
+        FunnelTracker.instance.track(
+          FunnelStage.resultClick,
+          propertyId: property['id']?.toString(),
+          rank: property['rank'] is num ? (property['rank'] as num).toInt() : null,
+          score: property['matchScore'] is num ? (property['matchScore'] as num) : null,
+          metadata: const {'from': 'home'},
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PropertyDetailsPage(property: property),
+          ),
+        );
+      },
     );
   }
 
@@ -960,27 +985,42 @@ class _HomePageState extends State<HomeScreen> {
                 actions: [
                   Padding(
                     padding: const EdgeInsets.only(right: 20),
-                    child: IconButton(
-                      icon: Icon(
-                        Icons.notifications_none_rounded,
-                        color: isDark
-                            ? const Color(0xFFF3ECE0)
-                            : const Color(0xFF1E1B16),
-                      ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => NotificationsPage()),
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: isDark
-                            ? const Color(0xFF1C1915)
-                            : const Color(0xFFFFFDF8),
-                        side: BorderSide(
-                          color: isDark
-                              ? const Color(0xFF2E2922)
-                              : const Color(0xFFE5DCCB),
-                        ),
-                      ),
+                    child: ListenableBuilder(
+                      listenable: UnreadBadge.instance,
+                      builder: (context, _) {
+                        final unread = UnreadBadge.instance.count;
+                        return Badge(
+                          isLabelVisible: unread > 0,
+                          label: Text(unread > 99 ? '99+' : '$unread'),
+                          backgroundColor: const Color(0xFFC0392B),
+                          child: IconButton(
+                            icon: Icon(
+                              unread > 0
+                                  ? Icons.notifications_rounded
+                                  : Icons.notifications_none_rounded,
+                              color: isDark
+                                  ? const Color(0xFFF3ECE0)
+                                  : const Color(0xFF1E1B16),
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const NotificationsPage(),
+                              ),
+                            ),
+                            style: IconButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? const Color(0xFF1C1915)
+                                  : const Color(0xFFFFFDF8),
+                              side: BorderSide(
+                                color: isDark
+                                    ? const Color(0xFF2E2922)
+                                    : const Color(0xFFE5DCCB),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],

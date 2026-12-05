@@ -19,6 +19,10 @@ class NotificationInbox {
     String? id,
     String? type,
     String? time,
+    String? propertyId,
+    String? imageUrl,
+    String? deepLink,
+    String? dataJson,
   }) async {
     try {
       final box = Hive.box(boxName);
@@ -37,6 +41,10 @@ class NotificationInbox {
           'time': time ?? DateTime.now().toIso8601String(),
           'type': type ?? 'notification',
           'read': false,
+          if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+          if (imageUrl != null && imageUrl.isNotEmpty) 'imageUrl': imageUrl,
+          if (deepLink != null && deepLink.isNotEmpty) 'deepLink': deepLink,
+          if (dataJson != null && dataJson.isNotEmpty) 'dataJson': dataJson,
         }),
       );
       await box.put(itemsKey, items.take(100).toList());

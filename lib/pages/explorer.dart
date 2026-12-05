@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:zcanopy/pages/filter_wizard.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
+import 'package:zcanopy/services/funnel_tracker.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/services/search_recents.dart';
@@ -325,10 +326,17 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  void _open(Map<String, dynamic> p) => Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: p)),
-  );
+  void _open(Map<String, dynamic> p) {
+    FunnelTracker.instance.track(
+      FunnelStage.resultClick,
+      propertyId: p['id']?.toString(),
+      metadata: const {'from': 'explorer'},
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PropertyDetailsPage(property: p)),
+    );
+  }
 
   List<Map<String, dynamic>> get _videoTours => _tours
       .map(

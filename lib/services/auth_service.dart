@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/push_service.dart';
 
 class AuthService extends ChangeNotifier {
   AuthService._();
@@ -182,6 +183,9 @@ class AuthService extends ChangeNotifier {
       try {
         await _api.logoutCustomer();
       } catch (_) {}
+      try {
+        await PushService.instance.unregister();
+      } catch (_) {}
     }
     await _store.delete('isCustomerLoggedIn');
     await _store.delete('customerId');
@@ -255,6 +259,11 @@ class AuthService extends ChangeNotifier {
     if (id.isNotEmpty) {
       try {
         await _api.linkCurrentDeviceToAccount(customerId: id);
+      } catch (_) {}
+      // Promote the push registration from device scope to the account, so
+      // alerts queued while browsing anonymously now reach this login.
+      try {
+        await PushService.instance.syncAfterLogin();
       } catch (_) {}
     }
   }

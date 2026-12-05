@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:zcanopy/pages/bookings.dart';
+import 'package:zcanopy/pages/itemDetails.dart';
 import 'package:zcanopy/pages/payments.dart';
 import 'package:zcanopy/pages/sell.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/notification_inbox.dart';
+import 'package:zcanopy/services/push_service.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
@@ -136,6 +138,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
     try {
       final response = await _api.getNotifications(page: _page, limit: 20);
       var fetched = normalizeNotifications(response['notifications']);
+      fetched = fetched
+          .map((item) => {...item, 'rawCreatedAt': item['createdAt'] ?? ''})
+          .toList();
+      final serverUnread = response['unreadCount'];
+      if (serverUnread is num) {
+        UnreadBadge.instance.setValue(serverUnread.toInt());
+      }
       fetched = _preserveLocalReadState(fetched);
 
       if (mounted) {
@@ -253,11 +262,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                       controller: _scrollController,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      itemCount:
-                          _notifications.length + (_isLoadingMore ? 2 : 1),
+                      itemCount: _rows.length + (_isLoadingMore ? 1 : 0),
                       itemBuilder: (context, index) {
                         if (index == 0) return _buildInboxHeader();
-                        if (index == _notifications.length + 1) {
+                        if (_isLoadingMore && index == _rows.length) {
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 18),
                             child: Center(
@@ -267,12 +275,61 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             ),
                           );
                         }
+                        final row = _rows[index - 1];
+                        if (row['header'] == true) {
+                          return _buildSectionHeader(row['label']?.toString() ?? '');
+                        }
                         return _buildNotificationItem(
-                          _notifications[index - 1],
+                          row['notification'] as Map<String, dynamic>,
                         );
                       },
                     ),
             ),
+    );
+  }
+
+  /// Groups the inbox by day so match alerts sit under a dated heading instead
+  /// of running into one long list.
+  List<Map<String, dynamic>> get _rows {
+    final rows = <Map<String, dynamic>>[];
+    String? lastLabel;
+    for (final notification in _notifications) {
+      final label = _sectionLabel(notification['rawCreatedAt']?.toString());
+      if (label != lastLabel) {
+        rows.add({'header': true, 'label': label});
+        lastLabel = label;
+      }
+      rows.add({'header': false, 'notification': notification});
+    }
+    return rows;
+  }
+
+  String _sectionLabel(String? raw) {
+    final parsed = raw == null ? null : DateTime.tryParse(raw)?.toLocal();
+    if (parsed == null) return 'Updates';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(parsed.year, parsed.month, parsed.day);
+    final diff = today.difference(day).inDays;
+    if (diff <= 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    if (diff < 7) return 'This week';
+    if (diff < 30) return 'Earlier this month';
+    return '${day.day}/${day.month}/${day.year}';
+  }
+
+  Widget _buildSectionHeader(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 14, bottom: 8),
+      child: Text(
+        label.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          letterSpacing: 1.1,
+          fontWeight: FontWeight.w700,
+          color: context.appMuted,
+        ),
+      ),
     );
   }
 
@@ -405,12 +462,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget _buildNotificationItem(Map<String, dynamic> notification) {
     final read = notification['read'] == true;
     final icon = _notificationIcon(notification['type']?.toString());
+    final imageUrl = notification['imageUrl']?.toString() ?? '';
+    final propertyId = notification['propertyId']?.toString() ?? '';
+    final score = notification['score'];
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: context.appCardColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.appLine),
+        border: Border.all(
+          color: read ? context.appLine : context.appGoldDeep.withValues(alpha: 0.45),
+        ),
       ),
       child: ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -418,14 +481,36 @@ class _NotificationsPageState extends State<NotificationsPage> {
           horizontal: 14,
           vertical: 12,
         ),
-        leading: Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: context.appChampagne,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: context.appGoldDeep, size: 20),
-        ),
+        // Property alerts show the listing photo; everything else keeps the
+        // icon treatment so the two read differently at a glance.
+        leading: imageUrl.isNotEmpty
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => _leadingIcon(icon),
+                    loadingBuilder: (context, child, progress) => progress == null
+                        ? child
+                        : Container(
+                            color: context.appChampagne,
+                            alignment: Alignment.center,
+                            child: SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: context.appGold,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              )
+            : _leadingIcon(icon),
         title: Text(
           notification['title']?.toString() ?? '',
           style: TextStyle(
@@ -436,9 +521,45 @@ class _NotificationsPageState extends State<NotificationsPage> {
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            notification['message']?.toString() ?? '',
-            style: TextStyle(fontSize: 13, color: context.appMuted),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                notification['message']?.toString() ?? '',
+                style: TextStyle(fontSize: 13, color: context.appMuted),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (propertyId.isNotEmpty && score is num && score > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.appChampagne,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${score.round()}/100 match',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: context.appGoldDeep,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.chevron_right_rounded,
+                          size: 16, color: context.appMuted),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
         trailing: Column(
@@ -466,6 +587,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 
+  Widget _leadingIcon(IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: context.appChampagne,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, color: context.appGoldDeep, size: 20),
+    );
+  }
+
   IconData _notificationIcon(String? type) {
     switch (type) {
       case 'booking':
@@ -477,6 +609,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
       case 'new_property':
       case 'propertyRemoved':
         return Icons.home_outlined;
+      case 'property_match':
+      case 'demand_opportunity':
+        return Icons.auto_awesome_outlined;
       default:
         return Icons.notifications_none;
     }
@@ -486,6 +621,30 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (notification['read'] != true) {
       setState(() => notification['read'] = true);
       _persistNotifications();
+      // Persisted server side too: without this the row came back unread after a
+      // reload, and the badge never cleared.
+      final id = notification['id']?.toString() ?? '';
+      if (id.isNotEmpty) {
+        _api.markNotificationsRead(ids: [id]).catchError((_) => <String, dynamic>{});
+      }
+      UnreadBadge.instance.setValue(
+        NotificationsPage.countUnreadNotifications(_notifications),
+      );
+    }
+
+    // A property alert opens the listing it is about.
+    final propertyId = notification['propertyId']?.toString() ?? '';
+    if (propertyId.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PropertyDetailsPage(
+            itemID: propertyId,
+            revealContact: false,
+          ),
+        ),
+      );
+      return;
     }
 
     switch (notification['type']) {
@@ -522,6 +681,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
       }
     });
     _persistNotifications();
+    UnreadBadge.instance.setValue(0);
+    _api
+        .markNotificationsRead(all: true)
+        .catchError((_) => <String, dynamic>{});
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

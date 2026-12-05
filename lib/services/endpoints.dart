@@ -121,6 +121,13 @@ class Endpoints {
   static const String activityViewed = '/activity/viewed';
   static const String activityHistory = '/activity/history';
   static const String activityLinkDevice = '/activity/link-device';
+  static const String activitySessionEvents = '/activity/session/events';
+  static const String activitySessionFunnel = '/activity/session/funnel';
+
+  static const String notificationsRead = '/web/customer/notifications/read';
+  static const String notificationsUnreadCount =
+      '/web/customer/notifications/unread-count';
+  static const String pushToken = '/customer/push/token';
 
   static Uri uri(String path, [Map<String, dynamic> query = const {}]) {
     final params = <String, String>{};

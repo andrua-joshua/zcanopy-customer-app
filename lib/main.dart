@@ -6,15 +6,16 @@ import 'package:zcanopy/services/device_identity.dart';
 import 'package:zcanopy/services/notification_inbox.dart';
 import 'package:zcanopy/services/notification_service.dart';
 import 'package:zcanopy/pages/homeScreen.dart';
-import 'package:zcanopy/pages/notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_app_badger/flutter_app_badger.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:zcanopy/theme/app_theme.dart';
 import 'package:zcanopy/theme/theme_controller.dart';
 import 'package:zcanopy/services/property_monitor_service.dart';
+import 'package:zcanopy/services/notification_display.dart';
+import 'package:zcanopy/services/push_service.dart';
+import 'package:zcanopy/services/funnel_tracker.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
     FlutterLocalNotificationsPlugin();
@@ -26,38 +27,22 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   await Hive.initFlutter();
   await Hive.openBox('notifications');
+  final data = message.data;
   await NotificationInbox.append(
     id: message.messageId,
     title: message.notification?.title ?? 'ZCanopy Update',
     message: message.notification?.body ?? '',
-    type: message.data['type']?.toString(),
+    type: data['type']?.toString(),
+    propertyId: data['propertyId']?.toString(),
+    imageUrl: data['imageUrl']?.toString(),
+    deepLink: data['deepLink']?.toString(),
   );
 
   _showNotification(message);
-  try {
-    FlutterAppBadger.updateBadgeCount(1);
-  } catch (_) {}
 }
 
 void _showNotification(RemoteMessage message) async {
-  const AndroidNotificationDetails androidPlatformChannelSpecifics =
-      AndroidNotificationDetails(
-        'zcanopy_channel',
-        'ZCanopy Alerts',
-        importance: Importance.max,
-        priority: Priority.high,
-        icon: 'ic_notification',
-      );
-  const NotificationDetails platformChannelSpecifics = NotificationDetails(
-    android: androidPlatformChannelSpecifics,
-  );
-
-  await flutterLocalNotificationsPlugin.show(
-    0,
-    message.notification?.title ?? 'ZCanopy Update',
-    message.notification?.body ?? 'You have a new update!',
-    platformChannelSpecifics,
-  );
+  await NotificationDisplay.show(flutterLocalNotificationsPlugin, message, id: 0);
 }
 
 void main() async {
@@ -86,10 +71,19 @@ Future<void> _initializeServices() async {
 
   const AndroidInitializationSettings initializationSettingsAndroid =
       AndroidInitializationSettings('ic_notification');
+  const DarwinInitializationSettings initializationSettingsIOS =
+      DarwinInitializationSettings();
   const InitializationSettings initializationSettings = InitializationSettings(
     android: initializationSettingsAndroid,
+    iOS: initializationSettingsIOS,
   );
-  await flutterLocalNotificationsPlugin.initialize(initializationSettings);
+  // Tap on a locally displayed notification -> deep link to the property.
+  await flutterLocalNotificationsPlugin.initialize(
+    initializationSettings,
+    onDidReceiveNotificationResponse: (NotificationResponse response) {
+      PushService.instance.handleLocalTap(response.payload);
+    },
+  );
 
   // Initialize Hive
   await Hive.initFlutter();
@@ -99,6 +93,7 @@ Future<void> _initializeServices() async {
 
   await MobileAds.instance.initialize();
 
+  FunnelTracker.instance.attach();
   PropertyMonitorService.navigatorKey = navigatorKey;
   await PropertyMonitorService().init();
   PropertyMonitorService().startMonitoring();
@@ -153,45 +148,21 @@ class _SplashWrapperState extends State<SplashWrapper> {
   void _initSettings() async {
     await Firebase.initializeApp();
 
-    FirebaseMessaging.instance.getToken().then((token) {
-      debugPrint('FCM Token: $token');
-    });
-
-    // Foreground notifications
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
-      await _storeNotification(message);
-
-      if (message.data['action'] == 'LOGOUT') {
-        await AuthService.instance.signOut();
-        final nav = navigatorKey.currentState;
-        if (nav != null) {
-          nav.pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const OnBoardingScreen()),
-            (_) => false,
-          );
-        }
-        return;
-      }
-
-      _showNotification(message);
-    });
-
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) async {
-      await _storeNotification(message);
+    PushService.instance.onForcedLogout = () async {
+      await AuthService.instance.signOut();
+      await PushService.instance.unregister();
       final nav = navigatorKey.currentState;
       if (nav != null) {
-        nav.push(MaterialPageRoute(builder: (_) => const NotificationsPage()));
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const OnBoardingScreen()),
+          (_) => false,
+        );
       }
-    });
-  }
+    };
 
-  Future<void> _storeNotification(RemoteMessage message) async {
-    await NotificationInbox.append(
-      id: message.messageId,
-      title: message.notification?.title ?? 'ZCanopy Alert',
-      message: message.notification?.body ?? '',
-      type: message.data['type']?.toString(),
-    );
+    // Token registration, foreground display and tap deep-links all live in
+    // PushService; a printed-only token was why no customer push arrived.
+    await PushService.instance.init(flutterLocalNotificationsPlugin, navigatorKey);
   }
 
   void _handleNavigation() {

@@ -6,6 +6,7 @@ import 'package:zcanopy/config/api_config.dart';
 import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/device_identity.dart';
 import 'package:zcanopy/services/endpoints.dart';
+import 'package:zcanopy/services/funnel_tracker.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 
 class ApiException implements Exception {
@@ -19,7 +20,10 @@ class ApiException implements Exception {
 }
 
 class GatewayApi {
-  GatewayApi._();
+  GatewayApi._() {
+    FunnelTransport.instance.handler =
+        (events, {intent}) => recordFunnelEvents(events, intent: intent);
+  }
 
   static final GatewayApi instance = GatewayApi._();
 
@@ -1299,6 +1303,71 @@ class GatewayApi {
         'limit': limit,
       }),
     );
+  }
+
+  Future<Map<String, dynamic>> getUnreadNotificationCount() {
+    return _send('GET', Endpoints.uri(Endpoints.notificationsUnreadCount));
+  }
+
+  /// [all] marks the whole inbox; otherwise only the ids passed in.
+  Future<Map<String, dynamic>> markNotificationsRead({
+    List<String> ids = const [],
+    bool all = false,
+  }) {
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.notificationsRead),
+      body: {'ids': ids, 'all': all},
+    );
+  }
+
+  Future<Map<String, dynamic>> uploadPushToken({
+    required String token,
+    String platform = 'android',
+  }) {
+    final customerId = _store.get('customerId')?.toString() ?? '';
+    return _send(
+      'POST',
+      Endpoints.uri(Endpoints.pushToken),
+      body: {
+        'token': token,
+        'platform': platform,
+        if (customerId.isNotEmpty) 'customerId': customerId,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> releasePushToken(String token) {
+    return _send(
+      'POST',
+      Endpoints.uri('${Endpoints.pushToken}/remove'),
+      body: {'token': token},
+    );
+  }
+
+  // ==================== FUNNEL TRACKING ====================
+
+  Future<bool> recordFunnelEvents(
+    List<Map<String, dynamic>> events, {
+    Map<String, dynamic>? intent,
+  }) async {
+    if (events.isEmpty) return true;
+    try {
+      final customerId = _store.get('customerId')?.toString() ?? '';
+      await _send(
+        'POST',
+        Endpoints.uri(Endpoints.activitySessionEvents),
+        body: {
+          'events': events,
+          if (customerId.isNotEmpty) 'customerId': customerId,
+          if (intent != null) 'intent': intent,
+        },
+      );
+      return true;
+    } catch (_) {
+      // Tracking is best effort: a dropped batch is preferable to a retry storm.
+      return false;
+    }
   }
 
   // ==================== SUBSCRIPTIONS ====================

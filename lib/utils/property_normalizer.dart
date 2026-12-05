@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 const List<String> kKnownPropertyKeys = [
   'id',
   'name',
@@ -386,11 +388,46 @@ Map<String, dynamic> normalizeNotification(Map<String, dynamic> raw) {
     }
   }
 
+  // dataJson holds the deep-link payload. It reaches us either as a JSON string
+  // (REST/gRPC) or already decoded, and it is what makes "tap the alert, land on
+  // the listing" possible.
+  Map<String, dynamic> payload = const <String, dynamic>{};
+  final rawPayload = raw['dataJson'] ?? raw['data'] ?? raw['payload'];
+  if (rawPayload is String && rawPayload.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(rawPayload);
+      if (decoded is Map) payload = Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      payload = const <String, dynamic>{};
+    }
+  } else if (rawPayload is Map) {
+    payload = Map<String, dynamic>.from(rawPayload);
+  }
+
+  String fromPayload(String key) {
+    final value = payload[key];
+    return value == null ? '' : value.toString();
+  }
+
+  final imageUrl = firstOf(['imageUrl', 'image', 'thumbnail', 'thumbnailUrl']);
+  final propertyId = firstOf(['propertyId', 'listingId']);
+
   out['id'] = firstOf(['id', '_id', 'notificationId']);
   out['type'] = type;
   out['title'] = firstOf(['title', 'subject', 'heading']);
   out['message'] = firstOf(['message', 'body', 'content', 'description']);
   out['time'] = time;
+  out['propertyId'] = propertyId.isNotEmpty ? propertyId : fromPayload('propertyId');
+  out['imageUrl'] = imageUrl.isNotEmpty ? imageUrl : fromPayload('imageUrl');
+  out['deepLink'] = firstOf(['deepLink']).isNotEmpty
+      ? firstOf(['deepLink'])
+      : fromPayload('deepLink');
+  out['score'] = num.tryParse(
+    firstOf(['score']).isNotEmpty ? firstOf(['score']) : fromPayload('score'),
+  );
+  out['reason'] = firstOf(['reason']).isNotEmpty
+      ? firstOf(['reason'])
+      : fromPayload('reason');
   out['read'] = raw['read'] == true ||
       raw['isRead'] == true ||
       raw['seen'] == true;

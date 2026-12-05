@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:zcanopy/pages/brokerCollection.dart';
+import 'package:zcanopy/services/funnel_tracker.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/saved_properties_controller.dart';
 import 'package:zcanopy/utils/auth_gate.dart';
@@ -473,6 +474,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     final model = _model;
     if (model == null) return;
     try {
+      _track(FunnelStage.favorite);
       await SavedPropertiesController.instance.toggle(
         propertyId: model.id,
         propertyTitle: model.title,
@@ -585,12 +587,20 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     await _tryLaunch(uri);
   }
 
+  void _track(String stage, [Map<String, dynamic>? meta]) {
+    final id = _model?.id ?? '';
+    if (id.isEmpty) return;
+    FunnelTracker.instance.track(stage, propertyId: id, metadata: meta);
+  }
+
   void _launchWhatsApp() async {
+    _track(FunnelStage.contact, {'via': 'whatsapp'});
     final num = _model!.brokerPhone.replaceAll(RegExp(r'[^0-9+]'), '');
     await _tryLaunch(Uri.parse('https://wa.me/$num'));
   }
 
   void _callBroker() async {
+    _track(FunnelStage.contact, {'via': 'call'});
     await _tryLaunch(Uri.parse('tel:${_model!.brokerPhone}'));
   }
 
@@ -604,6 +614,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     final model = _model!;
+    // Opening the payment sheet is the last step before conversion; a session
+    // that stops here is a different signal from one that never got this far.
+    _track(FunnelStage.bookingStarted);
     final v = _variant;
     final property = <String, dynamic>{
       'name': model.title,
