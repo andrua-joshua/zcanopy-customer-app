@@ -991,27 +991,35 @@ class _HomePageState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Find your next home.',
-                        style: GoogleFonts.playfairDisplay(
-                          fontSize: 32,
-                          height: 1.1,
-                          fontWeight: FontWeight.w500,
-                          color: isDark
-                              ? const Color(0xFFF3ECE0)
-                              : const Color(0xFF1E1B16),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Find your next home near ',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 32,
+                                height: 1.1,
+                                fontWeight: FontWeight.w500,
+                                color: isDark
+                                    ? const Color(0xFFF3ECE0)
+                                    : const Color(0xFF1E1B16),
+                              ),
+                            ),
+                            TextSpan(
+                              text: '$_locationLabel.',
+                              style: GoogleFonts.playfairDisplay(
+                                fontSize: 32,
+                                height: 1.1,
+                                fontWeight: FontWeight.w500,
+                                color: isDark
+                                    ? const Color(0xFFA59C8C)
+                                    : const Color(0xFF6B6457),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Text(
-                        'Homes near $_locationLabel.',
-                        style: GoogleFonts.playfairDisplay(
-                          fontSize: 32,
-                          height: 1.1,
-                          fontWeight: FontWeight.w500,
-                          color: isDark
-                              ? const Color(0xFFA59C8C)
-                              : const Color(0xFF6B6457),
-                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 20),
                       Row(
