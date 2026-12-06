@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:zcanopy/pages/filter_wizard.dart';
 import 'package:zcanopy/pages/itemDetails.dart';
@@ -34,6 +35,10 @@ class _ExplorePageState extends State<ExplorePage> {
   String _minPrice = '';
   String _maxPrice = '';
   bool _loading = true;
+  /// True while the feed is the personalised recommendation stream rather than a
+  /// filtered search. Flipped per fetch so the header can say what you are
+  /// looking at.
+  bool _showingRecommendations = true;
   bool _loadingMore = false;
   bool _hasMore = true;
   int _page = 1;
@@ -42,6 +47,7 @@ class _ExplorePageState extends State<ExplorePage> {
   Timer? _debounce;
 
   static final _cats = ['All', ...zcanopyPropertyTypes];
+  static const int _pageSize = 12;
   static const _ivoryL = Color(0xFFF7F2E9);
   static const _ivoryD = Color(0xFF12100D);
   static const _paperL = Color(0xFFFFFDF8);
@@ -148,6 +154,30 @@ class _ExplorePageState extends State<ExplorePage> {
     return double.tryParse(t);
   }
 
+  /// Any narrowing at all — typed query, category chip, rent/buy, area, video
+  /// toggle or a price band — makes the request a search rather than a feed.
+  bool get _hasActiveFilters {
+    return _query.trim().isNotEmpty ||
+        _category != 'All' ||
+        _listingKind != 'All' ||
+        _location != 'All' ||
+        _hasVideoTour ||
+        _minPrice.trim().isNotEmpty ||
+        _maxPrice.trim().isNotEmpty;
+  }
+
+  /// Same onboarding-derived location the home feed uses, so both surfaces rank
+  /// against the areas the user actually chose.
+  Map<String, dynamic>? _recommendationLocation() {
+    final areas = Hive.box('myStore').get('onboardingAreas');
+    final clean = areas is List
+        ? areas.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+    if (clean.isEmpty) return null;
+    final city = Hive.box('myStore').get('currentLocationLabel')?.toString() ?? '';
+    return {'areas': clean, if (city.isNotEmpty) 'city': city};
+  }
+
   Future<void> _fetch({bool refresh = false}) async {
     if (_loadingMore) return;
     if (refresh) {
@@ -158,9 +188,15 @@ class _ExplorePageState extends State<ExplorePage> {
     }
     if (!_hasMore) return;
     setState(() => _loadingMore = true);
-    try {
-      final minP = _parsePrice(_minPrice);
-      final maxP = _parsePrice(_maxPrice);
+
+    // Unfiltered browsing goes through the same recommendation engine as the
+    // home feed; the moment a filter or search is active we switch to
+    // /listings/search so results stay strictly what was asked for.
+    final filtered = _hasActiveFilters;
+    final minP = _parsePrice(_minPrice);
+    final maxP = _parsePrice(_maxPrice);
+
+    Future<List<Map<String, dynamic>>> viaSearch() async {
       final res = await _api.searchProperties(
         query: _query.isEmpty ? null : _query,
         propertyType: _category == 'All' ? null : _category,
@@ -171,27 +207,73 @@ class _ExplorePageState extends State<ExplorePage> {
         minPrice: minP,
         maxPrice: maxP,
         page: _page,
-        limit: 12,
+        limit: _pageSize,
       );
-      final next = (res['properties'] as List? ?? [])
+      return (res['properties'] as List? ?? [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+    }
+
+    Future<List<Map<String, dynamic>>> viaRecommendations() async {
+      final items = await _api.getRecommendationProperties(
+        templateKey: Hive.box('myStore').get('recommendationTemplateKey')?.toString(),
+        location: _recommendationLocation(),
+        listingType: _listingKind == 'All' ? null : _listingKind,
+        limit: _pageSize,
+        offset: (_page - 1) * _pageSize,
+      );
+      // The engine has nothing for this device yet (new install, no history, or
+      // every candidate below the score floor). A normal listing feed is far
+      // better than an empty screen.
+      if (items.isEmpty) return viaSearch();
+      return items;
+    }
+
+    try {
+      final next = filtered ? await viaSearch() : await viaRecommendations();
       if (!mounted) return;
       setState(() {
         _items.addAll(next);
-        _hasMore = next.length >= 12;
+        _showingRecommendations = !filtered && next.isNotEmpty;
+        _hasMore = next.length >= _pageSize;
         _page++;
         _loading = false;
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted)
+      // A failing recommendation call must not leave the screen empty when the
+      // plain listing query still works.
+      if (filtered) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _loadingMore = false;
+            _hasMore = false;
+          });
+        }
+        return;
+      }
+      try {
+        final fallback = await viaSearch();
+        if (!mounted) return;
         setState(() {
+          _items.addAll(fallback);
+          _showingRecommendations = false;
+          _hasMore = fallback.length >= _pageSize;
+          _page++;
           _loading = false;
           _loadingMore = false;
-          _hasMore = false;
         });
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _loadingMore = false;
+            _hasMore = false;
+          });
+        }
+      }
     }
   }
 
@@ -638,7 +720,11 @@ class _ExplorePageState extends State<ExplorePage> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const TextSpan(text: ' homes in Kampala'),
+                          TextSpan(
+                            text: _showingRecommendations
+                                ? ' picked for you'
+                                : ' homes nearby',
+                          ),
                         ],
                       ),
                     ),

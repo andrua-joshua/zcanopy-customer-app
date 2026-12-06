@@ -894,13 +894,24 @@ class _HomePageState extends State<HomeScreen> {
       isSaved: _isSaved,
       onToggleSave: (id) => _toggleSaveProperty(property),
       onOpen: () {
-        // Which listing the user chose, and from where — this is the link
-        // between the search and the view that the funnel cannot see otherwise.
+        // Which listing the user chose, and where it sat in their feed — this is
+        // the link between the search and the view the funnel cannot see
+        // otherwise. getRecommendationProperties stores the match score as
+        // 'score'; 'rank' is the position in the currently displayed list.
+        final score =
+            property['score'] is num
+            ? property['score'] as num
+            : property['matchScore'] is num
+            ? property['matchScore'] as num
+            : null;
+        final rank = displayedProperties.indexWhere(
+          (item) => item['id']?.toString() == property['id']?.toString(),
+        );
         FunnelTracker.instance.track(
           FunnelStage.resultClick,
           propertyId: property['id']?.toString(),
-          rank: property['rank'] is num ? (property['rank'] as num).toInt() : null,
-          score: property['matchScore'] is num ? (property['matchScore'] as num) : null,
+          rank: rank >= 0 ? rank + 1 : null,
+          score: score,
           metadata: const {'from': 'home'},
         );
         Navigator.push(

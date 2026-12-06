@@ -38,10 +38,16 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     deepLink: data['deepLink']?.toString(),
   );
 
-  _showNotification(message);
+  // The inbox write above is what the app reads on launch; a failure to render
+  // the tray notification must not lose it.
+  try {
+    await _showNotification(message);
+  } catch (e) {
+    debugPrint('Background notification display failed: $e');
+  }
 }
 
-void _showNotification(RemoteMessage message) async {
+Future<void> _showNotification(RemoteMessage message) async {
   await NotificationDisplay.show(flutterLocalNotificationsPlugin, message, id: 0);
 }
 

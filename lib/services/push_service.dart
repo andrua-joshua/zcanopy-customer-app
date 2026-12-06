@@ -97,16 +97,19 @@ class PushService {
     await _store.delete('fcmTokenUploaded');
   }
 
+  /// Cache, heads-up display and badge are independent: an unreadable payload or
+  /// a failed image fetch must not stop the alert being listed in the inbox.
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
     final data = message.data;
     if (data['action']?.toString() == 'LOGOUT') {
       final handler = onForcedLogout;
       if (handler != null) {
-        await handler();
+        await _guard('forced logout', () => handler());
         return;
       }
     }
-    await NotificationInbox.append(
+
+    await _guard('inbox cache', () => NotificationInbox.append(
       id: message.messageId,
       title: message.notification?.title ?? 'ZCanopy Update',
       message: message.notification?.body ?? '',
@@ -114,15 +117,26 @@ class PushService {
       propertyId: data['propertyId']?.toString(),
       imageUrl: data['imageUrl']?.toString(),
       deepLink: data['deepLink']?.toString(),
-    );
+    ));
+
     await _showLocal(message);
     refreshBadge();
+  }
+
+  Future<void> _guard(String label, Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      debugPrint('Push $label step failed: $e');
+    }
   }
 
   Future<void> _showLocal(RemoteMessage message) async {
     final plugin = _local;
     if (plugin == null) return;
-    await NotificationDisplay.show(plugin, message);
+    // Displaying is optional polish — the inbox row already exists, so a display
+    // failure (offline image, OEM channel restrictions) is logged and dropped.
+    await _guard('display', () => NotificationDisplay.show(plugin, message));
   }
 
   /// Called from the local-notification tap callback (Android heads-up taps
