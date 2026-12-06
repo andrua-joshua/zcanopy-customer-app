@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -199,7 +198,6 @@ class _PropData {
   final dynamic price;
   final num? rating;
   final int ratingCount;
-  final LatLng? mapLocation;
   final List<Map<String, dynamic>> extraFeatures;
   final List<_Variant> variants;
   final List<_Media> media;
@@ -221,7 +219,6 @@ class _PropData {
     required this.price,
     required this.rating,
     required this.ratingCount,
-    required this.mapLocation,
     required this.extraFeatures,
     required this.variants,
     required this.media,
@@ -261,13 +258,6 @@ class _PropData {
               .toList()
         : <Map<String, dynamic>>[];
 
-    final ml = p['mapLocation'];
-    LatLng? mapLoc;
-    if (ml is Map) {
-      final lat = double.tryParse(ml['lat']?.toString() ?? '');
-      final lng = double.tryParse(ml['lng']?.toString() ?? '');
-      if (lat != null && lng != null) mapLoc = LatLng(lat, lng);
-    }
 
     final rating = p['rating'] ?? p['averageRating'];
     final ratingCount = p['ratingCount'] ?? p['totalRatings'];
@@ -314,7 +304,6 @@ class _PropData {
       price: p['price'],
       rating: rating is num ? rating.toDouble() : null,
       ratingCount: ratingCount is num ? ratingCount.round() : 0,
-      mapLocation: mapLoc,
       extraFeatures: extra,
       variants: variants,
       media: media,
@@ -575,18 +564,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
-  void _openInMaps() async {
-    final loc = _model!.mapLocation;
-    final uri = loc != null
-        ? Uri.parse(
-            'https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}',
-          )
-        : Uri.parse(
-            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(_model!.location)}',
-          );
-    await _tryLaunch(uri);
-  }
-
   void _track(String stage, [Map<String, dynamic>? meta]) {
     final id = _model?.id ?? '';
     if (id.isEmpty) return;
@@ -790,13 +767,6 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 description: v.description.isNotEmpty
                     ? v.description
                     : model.description,
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: _LocationCard(
-                model: model,
-                revealContact: _revealContact,
-                onOpenMaps: _openInMaps,
               ),
             ),
             SliverToBoxAdapter(
@@ -1607,166 +1577,6 @@ class _Card extends StatelessWidget {
         ),
       ),
       child: child,
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Location
-// ---------------------------------------------------------------------------
-
-class _LocationCard extends StatelessWidget {
-  final _PropData model;
-  final bool revealContact;
-  final VoidCallback onOpenMaps;
-
-  const _LocationCard({
-    required this.model,
-    required this.revealContact,
-    required this.onOpenMaps,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    final ink = dark ? const Color(0xFFF3ECE0) : const Color(0xFF1E1B16);
-    final muted = dark ? const Color(0xFFA59C8C) : const Color(0xFF6B6457);
-    final paper = dark ? const Color(0xFF1C1915) : const Color(0xFFFFFDF8);
-    final line = dark ? const Color(0xFF2E2922) : const Color(0xFFE5DCCB);
-    final champagne = dark ? const Color(0xFF2A241C) : const Color(0xFFEFE4CC);
-    final goldDeep = dark ? const Color(0xFFDCBB6E) : const Color(0xFF85621D);
-    final locked = !revealContact || model.mapLocation == null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Location',
-            style: GoogleFonts.playfairDisplay(
-              fontSize: 20,
-              fontWeight: FontWeight.w500,
-              color: ink,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            decoration: BoxDecoration(
-              color: paper,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: line),
-            ),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: champagne,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.location_on_outlined,
-                          size: 16,
-                          color: goldDeep,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              model.location.isEmpty
-                                  ? 'Location on request'
-                                  : '${model.location}, Nakawa Division',
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.lock_outline,
-                                  size: 12,
-                                  color: muted,
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    'Exact address shared once your tour is booked',
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!locked)
-                  SizedBox(
-                    height: 160,
-                    child: GoogleMap(
-                      initialCameraPosition: CameraPosition(
-                        target: model.mapLocation!,
-                        zoom: 14,
-                      ),
-                      markers: {marker(model.mapLocation!)},
-                      myLocationEnabled: false,
-                    ),
-                  ),
-                InkWell(
-                  onTap: onOpenMaps,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: line)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.navigation_outlined, size: 16, color: ink),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Open in Google Maps',
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Marker marker(LatLng pos) {
-    return Marker(
-      markerId: const MarkerId('property'),
-      position: pos,
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
     );
   }
 }

@@ -1292,6 +1292,15 @@ class GatewayApi {
 
   // ==================== NOTIFICATIONS ====================
 
+  /// The inbox is keyed by customer id and, for guests, by device id. Both are
+  /// sent explicitly: the gateway can also read them from the bearer token and the
+  /// x-device-id header, but rows are written against the customer id, so a request
+  /// that resolves only the device shows an empty inbox.
+  Map<String, dynamic> _inboxIdentity() {
+    final customerId = _store.get('customerId')?.toString() ?? '';
+    return {if (customerId.isNotEmpty) 'customerId': customerId};
+  }
+
   Future<Map<String, dynamic>> getNotifications({
     int page = 1,
     int limit = 50,
@@ -1301,12 +1310,16 @@ class GatewayApi {
       Endpoints.uri(Endpoints.customerNotifications, {
         'page': page,
         'limit': limit,
+        ..._inboxIdentity(),
       }),
     );
   }
 
   Future<Map<String, dynamic>> getUnreadNotificationCount() {
-    return _send('GET', Endpoints.uri(Endpoints.notificationsUnreadCount));
+    return _send(
+      'GET',
+      Endpoints.uri(Endpoints.notificationsUnreadCount, _inboxIdentity()),
+    );
   }
 
   /// [all] marks the whole inbox; otherwise only the ids passed in.
@@ -1317,7 +1330,7 @@ class GatewayApi {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.notificationsRead),
-      body: {'ids': ids, 'all': all},
+      body: {'ids': ids, 'all': all, ..._inboxIdentity()},
     );
   }
 
@@ -1763,7 +1776,9 @@ class GatewayApi {
     num? minSizeSqm,
     Map<String, dynamic>? location,
     List<String>? amenities,
-    int minScore = 40,
+    // Null by design: the minimum score is an admin-controlled setting, and this
+    // client-side default was overriding it on every home and explore request.
+    int? minScore,
     int limit = 12,
     int offset = 0,
     String? query,
@@ -1805,7 +1820,7 @@ class GatewayApi {
   Future<Map<String, dynamic>> getSimilarProperties({
     required String propertyId,
     int limit = 6,
-    int minScore = 40,
+    int? minScore,
     String? listingKind,
     String? propertyType,
   }) async {
@@ -1815,6 +1830,7 @@ class GatewayApi {
         'GET',
         Endpoints.uri(Endpoints.similarListings(propertyId), {
           'limit': limit,
+          // omitted unless the caller chose one, so the admin minimum applies
           'minScore': minScore,
           if (customerId != null && customerId.isNotEmpty)
             'customerId': customerId,

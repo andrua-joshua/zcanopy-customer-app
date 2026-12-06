@@ -54,11 +54,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
       _onInboxChanged();
     });
     _loadCached();
-    if (AuthService.instance.isSignedIn) {
-      _getNotif(refresh: true);
-    } else {
-      _isLoading = false;
-    }
+    // Guests have a device-scoped inbox too — match alerts queued while browsing
+    // anonymously are claimed on sign-in, but they must still be readable before
+    // that. Gating this on isSignedIn hid every alert from a signed-out visitor.
+    _getNotif(refresh: true);
     _scrollController.addListener(_onScroll);
   }
 
@@ -72,20 +71,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   void _onAuthChanged() {
     if (!mounted) return;
-    if (AuthService.instance.isSignedIn) {
-      setState(() => _error = null);
-      _getNotif(refresh: true);
-      return;
-    }
-    setState(() {
-      _notifications = const [];
-      _page = 1;
-      _total = 0;
-      _hasMore = true;
-      _isLoading = false;
-      _isLoadingMore = false;
-      _error = null;
-    });
+    // Sign-in and sign-out both change which rows the server returns, so
+    // re-read rather than clearing the list.
+    setState(() => _error = null);
+    _getNotif(refresh: true);
   }
 
   void _onInboxChanged() {
@@ -121,7 +110,6 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> _getNotif({bool refresh = false}) async {
-    if (!AuthService.instance.isSignedIn) return;
     if (_isLoadingMore || (!refresh && !_hasMore)) return;
 
     setState(() {
@@ -228,7 +216,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         actions: [
-          if (AuthService.instance.isSignedIn && _unreadCount > 0)
+          if (_unreadCount > 0)
             IconButton(
               tooltip: 'Mark all as read',
               icon: Icon(Icons.done_all, color: context.appGoldDeep),
@@ -237,19 +225,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
           IconButton(
             tooltip: 'Refresh',
             icon: Icon(Icons.refresh, color: context.appMuted),
-            onPressed: () {
-              if (AuthService.instance.isSignedIn) {
-                _refresh();
-              } else {
-                _signIn();
-              }
-            },
+            onPressed: _refresh,
           ),
         ],
       ),
-      body: !AuthService.instance.isSignedIn
-          ? _buildSignInState()
-          : RefreshIndicator(
+      body: RefreshIndicator(
               onRefresh: _refresh,
               color: context.appGold,
               child: _isLoading && _notifications.isEmpty
@@ -336,90 +316,62 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget _buildInboxHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _unreadCount > 0 ? '$_unreadCount unread' : 'All caught up',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: context.appInk,
-                  ),
+          if (!AuthService.instance.isSignedIn)
+            GestureDetector(
+              onTap: _signIn,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: context.appChampagne,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _unreadCount > 0
-                      ? 'Tap an update to read it'
-                      : 'Your latest updates appear here',
-                  style: TextStyle(fontSize: 13, color: context.appMuted),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 16, color: context.appGoldDeep),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Signed out — sign in to keep these alerts on every device.',
+                        style: TextStyle(fontSize: 12, color: context.appGoldDeep),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _unreadCount > 0 ? '$_unreadCount unread' : 'All caught up',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: context.appInk,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _unreadCount > 0
+                          ? 'Tap an update to read it'
+                          : 'Your latest updates appear here',
+                      style: TextStyle(fontSize: 13, color: context.appMuted),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null)
+                Icon(Icons.cloud_off_outlined, color: context.appMuted, size: 20),
+            ],
           ),
-          if (_error != null)
-            Icon(Icons.cloud_off_outlined, color: context.appMuted, size: 20),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSignInState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: context.appChampagne,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.notifications_none,
-                size: 56,
-                color: context.appGoldDeep,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              'Sign in to see notifications',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: context.appInk,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Booking updates, payment receipts and account alerts appear here.',
-              style: TextStyle(fontSize: 14, color: context.appMuted),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 22),
-            FilledButton(
-              onPressed: _signIn,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.appGoldDeep,
-                foregroundColor: context.appNight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-              ),
-              child: const Text('Sign in'),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -457,6 +409,21 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ),
       ],
     );
+  }
+
+  /// Rows whose tap goes to a real screen; everything else opens the sheet, and
+  /// says so so the tap is discoverable.
+  bool _opensScreen(Map<String, dynamic> notification) {
+    if ((notification['propertyId']?.toString() ?? '').isNotEmpty) return true;
+    const routed = {
+      'booking',
+      'payment',
+      'transaction',
+      'propertyUpload',
+      'propertyRemoved',
+      'new_property',
+    };
+    return routed.contains(notification['type']?.toString());
   }
 
   Widget _buildNotificationItem(Map<String, dynamic> notification) {
@@ -527,7 +494,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               Text(
                 notification['message']?.toString() ?? '',
                 style: TextStyle(fontSize: 13, color: context.appMuted),
-                maxLines: 3,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               if (propertyId.isNotEmpty && score is num && score > 0)
@@ -580,6 +547,27 @@ class _NotificationsPageState extends State<NotificationsPage> {
               notification['time']?.toString() ?? '',
               style: TextStyle(fontSize: 10, color: context.appMuted),
             ),
+            if (!_opensScreen(notification)) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Details',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: context.appGoldDeep,
+                    ),
+                  ),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 14,
+                    color: context.appGoldDeep,
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
         onTap: () => _onNotificationTap(notification),
@@ -670,8 +658,22 @@ class _NotificationsPageState extends State<NotificationsPage> {
         );
         break;
       default:
-        break;
+        // No dedicated screen for this kind of alert (announcements, demand
+        // opportunities, generic system messages) — show the whole thing here
+        // instead of swallowing the tap.
+        _showDetailsSheet(notification);
     }
+  }
+
+  /// Opens the full notification: untruncated text, the image at a usable size
+  /// and any match reasoning, in a sheet the user dismisses where they are.
+  void _showDetailsSheet(Map<String, dynamic> notification) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _NotificationDetailsSheet(notification: notification),
+    );
   }
 
   void _markAllAsRead() {
@@ -695,5 +697,227 @@ class _NotificationsPageState extends State<NotificationsPage> {
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+}
+
+/// Full content of a notification that has no dedicated screen of its own.
+class _NotificationDetailsSheet extends StatelessWidget {
+  const _NotificationDetailsSheet({required this.notification});
+
+  final Map<String, dynamic> notification;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = notification['title']?.toString() ?? '';
+    final message = (notification['message'] ?? notification['body'])?.toString() ?? '';
+    final time = notification['time']?.toString() ?? '';
+    final imageUrl = notification['imageUrl']?.toString() ?? '';
+    final propertyId = notification['propertyId']?.toString() ?? '';
+    final reason = notification['reason']?.toString() ?? '';
+    final score = notification['score'] is num ? (notification['score'] as num) : null;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.82,
+        ),
+        decoration: BoxDecoration(
+          color: context.appCardColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(bottom: BorderSide(color: context.appLine)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 44,
+              height: 4,
+              decoration: BoxDecoration(
+                color: context.appLine,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: context.appChampagne,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _typeIcon(notification['type']?.toString()),
+                            color: context.appGoldDeep,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title.isEmpty ? 'Notification' : title,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.appInk,
+                                ),
+                              ),
+                              if (time.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    time,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.appMuted,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: Icon(Icons.close, color: context.appMuted),
+                        ),
+                      ],
+                    ),
+                    if (imageUrl.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.network(
+                          imageUrl,
+                          height: 190,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
+                    if (message.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        message,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          color: context.appInk,
+                        ),
+                      ),
+                    ],
+                    if (score != null || reason.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (score != null && score > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.appChampagne,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '${score.round()}/100 match',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.appGoldDeep,
+                                ),
+                              ),
+                            ),
+                          if (reason.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: context.appSageSoft,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                reason,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: context.appSage,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (propertyId.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PropertyDetailsPage(
+                                  itemID: propertyId,
+                                  revealContact: false,
+                                ),
+                              ),
+                            );
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: context.appGoldDeep,
+                            foregroundColor: context.appPaper,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                          child: const Text('View property'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _typeIcon(String? type) {
+    switch (type) {
+      case 'booking':
+        return Icons.calendar_month_outlined;
+      case 'payment':
+      case 'transaction':
+        return Icons.account_balance_wallet_outlined;
+      case 'property_match':
+      case 'demand_opportunity':
+        return Icons.auto_awesome_outlined;
+      case 'propertyUpload':
+      case 'propertyRemoved':
+      case 'new_property':
+        return Icons.home_outlined;
+      default:
+        return Icons.notifications_none;
+    }
   }
 }

@@ -76,8 +76,11 @@ void main() {
       find.textContaining('Pay the tour fee', skipOffstage: false),
       findsOneWidget,
     );
-    expect(find.text('Open in Google Maps', skipOffstage: false),
-        findsOneWidget);
+    // The location section (heading, embedded map and its launcher) was removed
+    // from the details screen; the address still shows in the header.
+    expect(find.text('Open in Google Maps', skipOffstage: false), findsNothing);
+    expect(find.text('Location', skipOffstage: false), findsNothing);
+    expect(find.textContaining('Ntinda', skipOffstage: false), findsWidgets);
     final reviews = find.text('Reviews', skipOffstage: false);
     expect(reviews, findsOneWidget);
     final reviewsTopBeforeScroll = tester.getRect(reviews).top;
