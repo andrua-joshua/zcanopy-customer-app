@@ -12,7 +12,7 @@ import 'package:zcanopy/utils/auth_gate.dart';
 import 'package:zcanopy/utils/property_normalizer.dart';
 import 'package:zcanopy/utils/currency.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
-import 'package:zcanopy/widgets/payment_sheet.dart';
+import 'package:zcanopy/widgets/booking_sheet.dart';
 import 'package:zcanopy/widgets/video_tour_player.dart';
 
 const _primary = Color(0xFFC9A24A);
@@ -587,6 +587,32 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     }
   }
 
+  String _friendlyBookingError(Object e) {
+    final message = e is ApiException ? e.message : e.toString();
+    final lower = message.toLowerCase();
+    if (lower.contains('already booked')) {
+      return 'This property is already booked for that slot. Pick another time or explore similar listings.';
+    }
+    if (lower.contains('expired')) {
+      return 'This listing is temporarily unavailable because the broker plan expired.';
+    }
+    if (lower.contains('not found')) {
+      return 'We could not find that property any more. It may have been removed.';
+    }
+    if (e is ApiException && e.statusCode == 401) {
+      return 'Your session expired. Sign in again to complete the booking.';
+    }
+    if (lower.contains('mobile money') ||
+        lower.contains('payment') ||
+        lower.contains('transaction code')) {
+      return 'We could not confirm the payment. Check your phone for the Mobile Money prompt, then try again.';
+    }
+    if (message.trim().isEmpty) {
+      return 'Booking failed. Please check your connection and try again.';
+    }
+    return message;
+  }
+
   Future<void> _openPaymentDialog() async {
     if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
@@ -606,56 +632,75 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           : model.description,
       'brokerName': model.brokerName,
     };
-    await PaymentSheet.show(
+    final firstName = database.get('customerFirstName')?.toString() ?? '';
+    final lastName = database.get('customerLastName')?.toString() ?? '';
+    final result = await BookingSheet.show(
       context,
       property: property,
-      onSubmit:
-          ({
-            required String phone,
-            required String email,
-            required String amount,
-          }) async {
-            try {
-              final result = await GatewayApi().initiatePropertyAccessPayment(
-                propertyId: model.id,
-                customerPhone: phone,
-                customerEmail: email,
-                amount: model.bookingFee,
-                reason: 'property_access',
-              );
-              final code =
-                  result['bookingCode'] ??
-                  result['booking_code'] ??
-                  result['accessCode'];
-              _rememberPaidAccess(model.id);
-              _rememberBooking(model, (code ?? '').toString());
-              if (!mounted) return;
-              setState(() => _revealContact = true);
-              if (code != null && code.toString().isNotEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Booking requested. Code: $code'),
-                    duration: const Duration(seconds: 6),
-                  ),
-                );
-              }
-            } on ApiException catch (e) {
-              print('Booking request error: ${e.message}');
-              if (!mounted) return;
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(e.message)));
-            } catch (e) {
-              print('Booking request error: $e');
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Booking failed. Please try again.'),
-                ),
-              );
-            }
-          },
+      initialName: [firstName, lastName]
+          .where((p) => p.trim().isNotEmpty)
+          .join(' '),
+      initialPhone: database.get('customerPhone')?.toString(),
+      initialEmail: database.get('customerEmail')?.toString(),
+      onSubmit: ({
+        required String name,
+        required String phone,
+        required String email,
+        required String dateIso,
+        required double amount,
+      }) async {
+        try {
+          final response = await GatewayApi().createBooking(
+            propertyId: model.id,
+            customerName: name,
+            customerPhone: phone,
+            customerEmail: email,
+            date: dateIso,
+            amount: amount,
+            reason: 'property_access',
+            status: 'pending',
+          );
+          final ok = response['success'] == true ||
+              response['success'] == null;
+          final code =
+              (response['bookingCode'] ??
+                      response['booking_code'] ??
+                      response['transactionCode'] ??
+                      response['bookingId'] ??
+                      '')
+                  .toString();
+          if (!ok) {
+            return BookingSheetResult(
+              success: false,
+              message: _friendlyBookingError(
+                response['message'] ?? 'Booking failed.',
+              ),
+            );
+          }
+          _rememberPaidAccess(model.id);
+          _rememberBooking(model, code);
+          if (mounted) setState(() => _revealContact = true);
+          _track(FunnelStage.bookingCompleted, {'booking_code': code});
+          return BookingSheetResult(success: true, bookingCode: code);
+        } on ApiException catch (e) {
+          return BookingSheetResult(
+            success: false,
+            message: _friendlyBookingError(e),
+          );
+        } catch (e) {
+          return BookingSheetResult(
+            success: false,
+            message: _friendlyBookingError(e),
+          );
+        }
+      },
     );
+    if (!mounted) return;
+    if (result != null && result.success && result.bookingCode.isNotEmpty) {
+      // The success screen inside the sheet already shows the code; this keeps
+      // the underlying detail page in sync for a later rebuild.
+      setState(() => _revealContact = true);
+    }
   }
 
   List<_Feature> _buildFeatures(_PropData model, _Variant v) {
@@ -2044,6 +2089,13 @@ class _BookingBar extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (note != null && note!.isNotEmpty)
+                    Text(
+                      note!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 11.5),
+                    ),
                 ],
               ),
             ),

@@ -3750,6 +3750,27 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
 
   Future<String> _uploadFile(XFile file) async {
     final contentType = file.mimeType ?? 'application/octet-stream';
+    Object? lastError;
+    // A presigned Spaces PUT can fail transiently on mobile connections; one
+    // retry keeps a dropped upload from killing the whole publish.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await _putFile(file, contentType);
+      } catch (e) {
+        lastError = e;
+        if (e is ApiException && e.statusCode != 0 && e.statusCode < 500) rethrow;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    throw lastError is ApiException
+        ? lastError
+        : ApiException(
+            0,
+            'Upload failed after several tries. Check your connection and try again.',
+          );
+  }
+
+  Future<String> _putFile(XFile file, String contentType) async {
     final presigned = await _api.presignUpload(
       filename: file.name,
       contentType: contentType,
@@ -3761,14 +3782,26 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     if (uploadUrl.isEmpty || publicUrl.isEmpty || key.isEmpty) {
       throw ApiException(0, 'Upload service returned an invalid response');
     }
-    final bytes = await file.readAsBytes();
-    final response = await http
-        .put(
-          Uri.parse(uploadUrl),
-          headers: {'Content-Type': contentType, 'x-amz-acl': 'public-read'},
-          body: bytes,
-        )
-        .timeout(const Duration(seconds: 60));
+    final size = await file.length();
+    // Streamed PUT: buffering a 500MB video with readAsBytes spikes memory and
+    // invites OOM kills mid-publish on low-end devices.
+    final request = http.StreamedRequest('PUT', Uri.parse(uploadUrl))
+      ..contentLength = size
+      ..headers.addAll({
+        'Content-Type': contentType,
+        'x-amz-acl': 'public-read',
+      });
+    final sink = Future<void>(() async {
+      await for (final chunk in file.openRead()) {
+        request.sink.add(chunk);
+      }
+      await request.sink.close();
+    });
+    final streamed = await request.send().timeout(
+      Duration(seconds: size > 20 * 1024 * 1024 ? 600 : 120),
+    );
+    final response = await http.Response.fromStream(streamed);
+    await sink;
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(response.statusCode, 'Upload failed');
     }
@@ -3790,6 +3823,16 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
   }
 
   Future<void> _save() async {
+    // Without a broker code the listing would be attached to nobody and could
+    // trip the server's plan/subscription lookups — fail here with a message
+    // the broker can act on instead of a opaque API error.
+    if (!_isEditing && widget.brokerCode.trim().isEmpty) {
+      setState(
+        () => _error =
+            'Your broker session expired. Sign out and back in as a broker, then publish again.',
+      );
+      return;
+    }
     final invalidStep = _firstInvalidStep();
     if (invalidStep != null) {
       _goToStep(invalidStep, error: _validationError(invalidStep));
@@ -3856,12 +3899,15 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
             'price': price,
             if (fee != null) 'brokerBookingFee': fee,
             'isAvailable': _isAvailable,
-            'subCounty': subCounty,
-            'district': district,
+            // Only send these when they have a value: the backend treats any
+            // non-null as a real update, so '' would wipe the stored subcounty
+            // and district every time a listing is edited without GPS.
+            if (subCounty.isNotEmpty) 'subCounty': subCounty,
+            if (district.isNotEmpty) 'district': district,
           },
         );
       } else {
-        await _api.createProperty(
+        final created = await _api.createProperty(
           brokerCode: widget.brokerCode,
           title: _titleCtrl.text.trim(),
           description: _descriptionCtrl.text.trim(),
@@ -3882,6 +3928,22 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
           district: district.isEmpty ? null : district,
           maxProperties: _maxProperties,
         );
+        // The backend always creates a listing as available, so honour the
+        // "Visible to buyers" toggle by hiding it right after creation.
+        if (!_isAvailable) {
+          final newId =
+              (created['id'] ?? created['propertyId'] ?? created['property']?['id'])
+                  ?.toString() ??
+              '';
+          if (newId.isNotEmpty) {
+            try {
+              await _api.updateProperty(
+                propertyId: newId,
+                updates: {'isAvailable': false},
+              );
+            } catch (_) {}
+          }
+        }
       }
 
       if (!mounted) return;
@@ -3891,7 +3953,7 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
       setState(() => _error = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = 'Could not save the property');
+      setState(() => _error = 'Could not save the property: $e');
     } finally {
       if (mounted) {
         setState(() {

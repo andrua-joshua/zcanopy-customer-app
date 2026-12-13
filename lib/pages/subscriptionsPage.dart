@@ -8,6 +8,7 @@ import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/broker_session.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/utils/currency.dart';
+import 'package:zcanopy/utils/phone.dart';
 import 'package:zcanopy/utils/theme_extensions.dart';
 
 class SubscriptionPage extends StatefulWidget {
@@ -672,59 +673,104 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     );
   }
 
-  void _openPaymentDialog(Map<String, dynamic> tier) {
-    int selectedMethod = 0;
+  Future<void> _openPaymentDialog(Map<String, dynamic> tier) async {
+    final code = _brokerCode;
+    if (code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in as a broker to change your plan.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     final phoneCtrl = TextEditingController(
-      text: BrokerSession.instance.phoneNumber ?? '',
+      text: normalizeUgandaPhone(BrokerSession.instance.phoneNumber) ??
+          BrokerSession.instance.phoneNumber ??
+          '',
     );
+    final formKey = GlobalKey<FormState>();
+    var selectedMethod = 0;
+    var submitting = false;
+    String? sheetError;
 
-    showDialog(
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: context.appPaper,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, rebuild) => AnimatedPadding(
+          duration: const Duration(milliseconds: 160),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: context.appPaper,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
               ),
-              title: Column(
-                children: [
-                  SvgPicture.asset(
-                    _tierIcon(tier['tier'].toString()),
-                    height: 44,
-                    width: 44,
-                    colorFilter: ColorFilter.mode(
-                      context.appGoldDeep,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Choose ${_tierName(tier)}',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: context.appInk,
-                    ),
-                  ),
-                  Text(
-                    _formatPrice(tier),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: context.appGoldDeep,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: MediaQuery.of(context).size.width,
-                child: SingleChildScrollView(
+              border: Border(top: BorderSide(color: context.appLine)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: context.appLine,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          SvgPicture.asset(
+                            _tierIcon(tier['tier'].toString()),
+                            height: 44,
+                            width: 44,
+                            colorFilter: ColorFilter.mode(
+                              context.appGoldDeep,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Upgrade to ${_tierName(tier)}',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    color: context.appInk,
+                                  ),
+                                ),
+                                Text(
+                                  '${_formatPrice(tier)} · charged via Mobile Money',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: context.appGoldDeep,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
                       Text(
                         'Payment method',
                         style: TextStyle(
@@ -740,7 +786,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                         Colors.yellow.shade700,
                         'assets/mtnSym.png',
                         0,
-                        (i) => setDialogState(() => selectedMethod = i),
+                        (i) => rebuild(() => selectedMethod = i),
                       ),
                       const SizedBox(height: 8),
                       _paymentOption(
@@ -749,74 +795,204 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                         Colors.red.shade600,
                         'assets/airtelSym.png',
                         1,
-                        (i) => setDialogState(() => selectedMethod = i),
+                        (i) => rebuild(() => selectedMethod = i),
                       ),
                       const SizedBox(height: 16),
-                      TextField(
+                      TextFormField(
                         controller: phoneCtrl,
                         keyboardType: TextInputType.phone,
                         style: TextStyle(color: context.appInk),
+                        validator: (value) =>
+                            normalizeUgandaPhone(value) == null
+                                ? 'Enter a valid number, e.g. 0701234567'
+                                : null,
+                        onChanged: (value) {
+                          final normalized = normalizeUgandaPhone(value);
+                          if (normalized != null &&
+                              !value.trim().startsWith('+') &&
+                              value.trim().length >= 9) {
+                            phoneCtrl.value = TextEditingValue(
+                              text: normalized,
+                              selection: TextSelection.collapsed(
+                                offset: normalized.length,
+                              ),
+                            );
+                          }
+                        },
                         decoration: InputDecoration(
+                          labelText: 'Mobile money number',
+                          helperText:
+                              'You will get a payment prompt on this line.',
                           filled: true,
                           fillColor: context.appIvory,
-                          contentPadding: const EdgeInsets.all(12),
-                          prefixIcon: const Icon(Icons.phone),
-                          hintText: "Enter mobile number (07********)",
+                          prefixIcon: Icon(
+                            Icons.phone_outlined,
+                            color: context.appGoldDeep,
+                          ),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: context.appLine),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: context.appLine),
                           ),
                           focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide(color: context.appGoldDeep),
-                            borderRadius: BorderRadius.circular(12),
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (sheetError != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.red.shade200),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.error_outline,
+                                size: 18,
+                                color: Colors.red.shade700,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  sheetError!,
+                                  style: TextStyle(
+                                    color: Colors.red.shade900,
+                                    fontSize: 13,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: submitting
+                              ? null
+                              : () async {
+                                  if (!(formKey.currentState?.validate() ??
+                                      false)) {
+                                    return;
+                                  }
+                                  rebuild(() => submitting = true);
+                                  final outcome = await _subscribeTier(
+                                    tier: tier,
+                                    method: selectedMethod == 0
+                                        ? 'MTN'
+                                        : 'AIRTEL',
+                                    phoneNumber: normalizeUgandaPhone(
+                                      phoneCtrl.text,
+                                    )!,
+                                  );
+                                  if (!sheetContext.mounted) return;
+                                  if (outcome.ok) {
+                                    Navigator.pop(sheetContext);
+                                    return;
+                                  }
+                                  rebuild(() {
+                                    submitting = false;
+                                    sheetError = outcome.message;
+                                  });
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: context.appNight,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: submitting
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    const Text(
+                                      'Waiting for approval on your phone…',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  'Pay ${_formatPrice(tier)}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(color: context.appMuted),
-                  ),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    final phone = phoneCtrl.text.trim();
-                    if (phone.length < 9) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Enter a valid mobile number"),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
-                    Navigator.pop(context);
-                    _activateTier(
-                      tier: tier,
-                      method: selectedMethod == 0 ? 'MTN' : 'AIRTEL',
-                      phoneNumber: phone,
-                    );
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.appNight,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('Confirm payment'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+            ),
+          ),
+        ),
+      ),
     );
+    phoneCtrl.dispose();
+  }
+  Future<({bool ok, String message})> _subscribeTier({
+    required Map<String, dynamic> tier,
+    required String method,
+    required String phoneNumber,
+  }) async {
+    final code = _brokerCode;
+    try {
+      final response = await _api.subscribeBroker(
+        brokerId: code,
+        tier: tier['tier'].toString(),
+        phoneNumber: phoneNumber,
+        paymentMethod: method,
+      );
+      final success = response['success'] == true;
+      final message = (response['message'] ?? 'Payment failed. Try again.')
+          .toString();
+      if (success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Payment initiated for ${_tierName(tier)} via $method. '
+              'Approve the prompt on $phoneNumber.',
+            ),
+            backgroundColor: context.appSage,
+          ),
+        );
+        await _loadData();
+      }
+      return (ok: success, message: message);
+    } on ApiException catch (e) {
+      return (ok: false, message: e.message);
+    } catch (e) {
+      return (
+        ok: false,
+        message: 'Could not reach ZCanopy. Check your connection and retry.',
+      );
+    }
   }
 
   Widget _paymentOption(
@@ -855,68 +1031,4 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     );
   }
 
-  Future<void> _activateTier({
-    required Map<String, dynamic> tier,
-    required String method,
-    required String phoneNumber,
-  }) async {
-    final code = _brokerCode;
-    if (code.isEmpty) return;
-
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        backgroundColor: context.appPaper,
-        content: Row(
-          children: [
-            ZLoadingIndicator(
-              size: 22,
-              strokeWidth: 2,
-              color: context.appGoldDeep,
-            ),
-            const SizedBox(width: 16),
-            Text('Activating plan...', style: TextStyle(color: context.appInk)),
-          ],
-        ),
-      ),
-    );
-
-    try {
-      final response = await _api.subscribeBroker(
-        brokerId: code,
-        tier: tier['tier'].toString(),
-        phoneNumber: phoneNumber,
-        paymentMethod: method,
-      );
-
-      if (mounted) Navigator.pop(context);
-
-      final success = response['success'] == true;
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            success
-                ? 'Payment initiated for ${_tierName(tier)} via $method'
-                : (response['message'] ?? 'Activation failed'),
-          ),
-          backgroundColor: success ? context.appSage : Colors.red,
-        ),
-      );
-
-      if (success) {
-        await _loadData();
-      }
-    } catch (e) {
-      if (mounted) Navigator.pop(context);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Activation error: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
 }

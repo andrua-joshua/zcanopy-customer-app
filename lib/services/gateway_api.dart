@@ -106,6 +106,7 @@ class GatewayApi {
     Uri uri, {
     Object? body,
     bool retryOnUnauthorized = true,
+    Duration? timeout,
   }) async {
     final headers = await _headers(uri);
     http.Response response;
@@ -114,7 +115,7 @@ class GatewayApi {
       if (method == 'GET') {
         response = await http
             .get(uri, headers: headers)
-            .timeout(const Duration(seconds: 30));
+            .timeout(timeout ?? const Duration(seconds: 30));
       } else {
         response = await http
             .post(
@@ -122,19 +123,38 @@ class GatewayApi {
               headers: headers,
               body: body == null ? null : jsonEncode(body),
             )
-            .timeout(const Duration(seconds: 45));
+            .timeout(timeout ?? const Duration(seconds: 45));
       }
     } catch (e) {
       throw ApiException(0, 'Network error: $e');
     }
 
-    if (response.statusCode == 401 &&
-        retryOnUnauthorized &&
-        !_isBrokerPath(uri.path)) {
-      if (hasCustomerAccount) await _clearCustomerAccount();
-      final fresh = await ensureCustomerSession(force: true);
-      if (fresh != null) {
-        return _send(method, uri, body: body, retryOnUnauthorized: false);
+    if (response.statusCode == 401 && retryOnUnauthorized) {
+      if (_isBrokerPath(uri.path)) {
+        // Proactive refresh relies on the JWT carrying a parsable `exp`; when it
+        // does not, an expired broker token used to fail the request outright.
+        final refreshed = await _refreshBrokerAccessToken();
+        if (refreshed) {
+          return _send(
+            method,
+            uri,
+            body: body,
+            retryOnUnauthorized: false,
+            timeout: timeout,
+          );
+        }
+      } else if (hasCustomerAccount) {
+        await _clearCustomerAccount();
+        final fresh = await ensureCustomerSession(force: true);
+        if (fresh != null) {
+          return _send(
+            method,
+            uri,
+            body: body,
+            retryOnUnauthorized: false,
+            timeout: timeout,
+          );
+        }
       }
     }
 
@@ -1067,7 +1087,7 @@ class GatewayApi {
     required String customerName,
     required String customerPhone,
     String? customerEmail,
-    required String date,
+    String? date,
     num amount = 0,
     String reason = 'property_access',
     String status = 'pending',
@@ -1075,13 +1095,16 @@ class GatewayApi {
     return _send(
       'POST',
       Endpoints.uri(Endpoints.customerBookings),
+      // Booking runs a synchronous mobile-money collect that can wait up to
+      // ~120s for the customer to approve the prompt on their handset.
+      timeout: const Duration(seconds: 150),
       body: {
         'propertyId': propertyId,
         'customerName': customerName,
         'customerPhone': customerPhone,
         if (customerEmail != null && customerEmail.isNotEmpty)
           'customerEmail': customerEmail,
-        'date': date,
+        if (date != null && date.isNotEmpty) 'date': date,
         'amount': amount,
         'reason': reason,
         'status': status,

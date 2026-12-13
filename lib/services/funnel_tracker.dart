@@ -10,6 +10,7 @@ class FunnelStage {
   static const favorite = 'favorite';
   static const contact = 'contact';
   static const bookingStarted = 'booking_started';
+  static const bookingCompleted = 'booking_completed';
 }
 
 /// Buffers funnel events and posts them in one batch.

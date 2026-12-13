@@ -204,7 +204,7 @@ class _BookingsPageState extends State<BookingsPage> {
     }
   }
 
-  void _declineBooking(int index, String id) async {
+  Future<void> _declineBooking(int index, String id) async {
     try {
       await _api.declineBooking(transactionCode: id);
       if (!mounted) return;
@@ -229,12 +229,6 @@ class _BookingsPageState extends State<BookingsPage> {
         const SnackBar(content: Text("Could not decline booking")),
       );
     }
-  }
-
-  void _rejectBooking(int index) {
-    setState(() {
-      bookings[index]["status"] = "Pending";
-    });
   }
 
   @override
@@ -571,33 +565,96 @@ class _BookingsPageState extends State<BookingsPage> {
 
   void _showActionDialog(
       BuildContext context, Map<String, dynamic> booking, int index) {
-    showDialog(
+    showModalBottomSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.black87,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-        title: const Text("Booking Request"),
-        content: Text(
-          "Decline booking for ${booking["houseName"]}?",
-          style: TextStyle(color: Colors.white),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _rejectBooking(index);
-            },
-            child: const Text("No", style: TextStyle(color: Colors.red)),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        var busy = false;
+        return StatefulBuilder(
+          builder: (ctx, setSheet) => Container(
+            decoration: BoxDecoration(
+              color: ctx.appPaper,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              border: Border(top: BorderSide(color: ctx.appLine)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    "Cancel this booking?",
+                    style: TextStyle(
+                      color: ctx.appInk,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Your booking for ${booking["houseName"] ?? "this property"} will be released to other buyers. "
+                        "The held fee stays in escrow and is refunded automatically once its window ends.",
+                    style: TextStyle(
+                      color: ctx.appMuted,
+                      fontSize: 13.5,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 50,
+                    child: FilledButton(
+                      onPressed: busy ? null : () => Navigator.pop(ctx),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: ctx.appNight,
+                        foregroundColor: ctx.appPaper,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        "Keep my booking",
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              setSheet(() => busy = true);
+                              await _declineBooking(index, booking['id']);
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                      icon: busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.close_rounded, size: 18),
+                      label: Text(busy ? "Cancelling…" : "Cancel booking"),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red.shade700,
+                        side: BorderSide(color: Colors.red.shade300),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _declineBooking(index, booking['id']);
-            },
-            child: const Text("Yes", style: TextStyle(color: Colors.green)),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
