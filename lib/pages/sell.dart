@@ -302,19 +302,7 @@ class _SellPageState extends State<SellPage> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          Center(
-            child: TextButton(
-              onPressed: _showBrokerSignIn,
-              child: Text(
-                'Already a broker? Sign in',
-                style: TextStyle(
-                  color: context.appGoldDeep,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
+          
         ],
       ),
     );
@@ -543,19 +531,7 @@ class _SellPageState extends State<SellPage> {
             ),
           ),
           const SizedBox(height: 12),
-          if (signedIn)
-            Center(
-              child: TextButton(
-                onPressed: _showBrokerSignIn,
-                child: Text(
-                  'Already a broker? Sign in',
-                  style: TextStyle(
-                    color: context.appGoldDeep,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
+          
         ],
       ),
     );
