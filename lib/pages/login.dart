@@ -3,6 +3,7 @@ import 'package:zcanopy/pages/email_otp.dart';
 import 'package:zcanopy/pages/forgot_password.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/google_auth_service.dart';
 import 'package:zcanopy/utils/onboarding_palette.dart';
 import 'package:zcanopy/widgets/onboarding_kit.dart';
 
@@ -26,6 +27,7 @@ class _LoginPageState extends State<LoginPage> {
 
   late bool _signUp;
   bool _working = false;
+  bool _googleWorking = false;
   bool _obscure = true;
 
   @override
@@ -122,6 +124,29 @@ class _LoginPageState extends State<LoginPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Colors.red),
     );
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_working || _googleWorking) return;
+    debugPrint('[GoogleAuth] UI: "Continue with Google" tapped');
+    FocusScope.of(context).unfocus();
+    setState(() => _googleWorking = true);
+    try {
+      await AuthService.instance.signInWithGoogle();
+      debugPrint('[GoogleAuth] UI: success, closing login screen');
+      if (mounted) Navigator.pop(context, true);
+    } on GoogleAuthCanceledException {
+      // The user dismissed the account picker; stay on the screen.
+      debugPrint('[GoogleAuth] UI: canceled by user, staying on login');
+    } on ApiException catch (e) {
+      debugPrint('[GoogleAuth] UI: ApiException ${e.statusCode}: ${e.message}');
+      _showError(e.message);
+    } catch (e) {
+      debugPrint('[GoogleAuth] UI: unexpected error: $e');
+      _showError('Google sign in failed. Please try again.');
+    } finally {
+      if (mounted) setState(() => _googleWorking = false);
+    }
   }
 
   void _toggleMode() {
@@ -309,6 +334,78 @@ class _LoginPageState extends State<LoginPage> {
                             label: _signUp ? 'Create account' : 'Sign in',
                             loading: _working,
                             onPressed: _submit,
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Divider(color: palette.line, height: 1),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: Text(
+                                  'or',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Divider(color: palette.line, height: 1),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  (_working || _googleWorking)
+                                  ? null
+                                  : _signInWithGoogle,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: palette.paper,
+                                foregroundColor: palette.ink,
+                                side: BorderSide(color: palette.line),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 15,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              icon: _googleWorking
+                                  ? SizedBox(
+                                      height: 18,
+                                      width: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: palette.deepAccent,
+                                      ),
+                                    )
+                                  : Image.asset(
+                                      'assets/zgoogle.png',
+                                      height: 20,
+                                      width: 20,
+                                      errorBuilder:
+                                          (_, _, _) => const Icon(
+                                            Icons.g_mobiledata_rounded,
+                                            size: 22,
+                                          ),
+                                    ),
+                              label: Text(
+                                _googleWorking
+                                    ? 'Continuing…'
+                                    : 'Continue with Google',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           ),
                           if (!_signUp)
                             Center(

@@ -125,6 +125,10 @@ class _ReelsPageState extends State<ReelsPage> {
     return raw?.toString().trim().isNotEmpty ?? false;
   }
 
+  Future<void> _refreshFeed() async {
+    await _loadVideoTours(background: true);
+  }
+
   List<String> _videoUrls(Map<String, dynamic> property) {
     final urls = <String>[];
     final raw = property['videoUrl'] ?? property['video'] ?? property['videoUrls'];
@@ -465,6 +469,17 @@ class _ReelsPageState extends State<ReelsPage> {
                       ),
                     if (_searching) const SizedBox(width: 6),
                     IconButton(
+                      onPressed: _searching ? null : _refreshFeed,
+                      tooltip: 'Refresh feed',
+                      icon: Icon(
+                        Icons.refresh_rounded,
+                        color: _searching ? Colors.white38 : Colors.white,
+                        size: 21,
+                        shadows: shadow,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
                       onPressed: _openGuidedFilters,
                       tooltip: 'Guided search',
                       icon: const Icon(Icons.auto_awesome_outlined, color: Colors.white, size: 20, shadows: shadow),
@@ -556,10 +571,16 @@ class _ReelsPageState extends State<ReelsPage> {
           if (videos.isEmpty)
             _buildEmptyFilters()
           else
-            TikTokVideoReel(
-              key: ValueKey(filterKey),
-              videos: videos,
-              playbackEnabled: _playbackEnabled,
+            RefreshIndicator(
+              onRefresh: _refreshFeed,
+              color: const Color(0xFFC9A24A),
+              backgroundColor: const Color(0xFF14110E),
+              edgeOffset: 60,
+              child: TikTokVideoReel(
+                key: ValueKey(filterKey),
+                videos: videos,
+                playbackEnabled: _playbackEnabled,
+              ),
             ),
           _buildSearchOverlay(),
         ],

@@ -1,26 +1,131 @@
 {
   "project_info": {
-    "project_number": "979726013496",
-    "project_id": "zcanopy-customer-app",
-    "storage_bucket": "zcanopy-customer-app.firebasestorage.app"
+    "project_number": "361663672020",
+    "project_id": "space-wallet-5dd55",
+    "storage_bucket": "space-wallet-5dd55.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:979726013496:android:b3686f965fbc85256b82cd",
+        "mobilesdk_app_id": "1:361663672020:android:97625c39d9e87911e91541",
         "android_client_info": {
-          "package_name": "com.sturdybyte.planty"
+          "package_name": "com.example.zcanopy"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyAXZhtDDgoPQLLYOdBc99xO7bBQYeDO8NY"
+          "current_key": "AIzaSyCxOXLajFFXVOWlpNlEfPsaygLDMLUaX0c"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "361663672020-qhg1je2gqvjlers5p2iiqnetdhbjfaqn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.canopy"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361663672020:android:07ebce9d1ba236c9e91541",
+        "android_client_info": {
+          "package_name": "com.sturdybyte.planty"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxOXLajFFXVOWlpNlEfPsaygLDMLUaX0c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "361663672020-qhg1je2gqvjlers5p2iiqnetdhbjfaqn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.canopy"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361663672020:android:1cb62cdd3d470f47e91541",
+        "android_client_info": {
+          "package_name": "com.zcanopy.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361663672020-392oa7t3qf3945s93tdbqvkqmu9c9daf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zcanopy.app",
+            "certificate_hash": "cc0afcb4713cda67bf12de12222eff42e7795bd4"
+          }
+        },
+        {
+          "client_id": "361663672020-h22vbb0k4oqkhhn5htkooiosmd29081d.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zcanopy.app",
+            "certificate_hash": "931635eb0e551e36d59d3791eaa4a45b7343a741"
+          }
+        },
+        {
+          "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxOXLajFFXVOWlpNlEfPsaygLDMLUaX0c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361663672020-hcne0osolr1iusi02sce2tkhocdar7hm.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "361663672020-qhg1je2gqvjlers5p2iiqnetdhbjfaqn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.canopy"
+              }
+            }
+          ]
         }
       }
     }

@@ -22,7 +22,10 @@ final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-// Handle messages when app is in background
+// Handle messages when app is in background. The entry-point pragma keeps this
+// function in release/profile snapshots; without it the background isolate
+// cannot resolve the callback handle ("No top-level getter ... declared").
+@pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   await Hive.initFlutter();
@@ -53,6 +56,8 @@ Future<void> _showNotification(RemoteMessage message) async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
   await Hive.initFlutter();
   await Hive.openBox('myStore');
   await Hive.openBox('notifications');
@@ -72,9 +77,6 @@ void main() async {
 }
 
 Future<void> _initializeServices() async {
-  await Firebase.initializeApp();
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
   const AndroidInitializationSettings initializationSettingsAndroid =
       AndroidInitializationSettings('ic_notification');
   const DarwinInitializationSettings initializationSettingsIOS =

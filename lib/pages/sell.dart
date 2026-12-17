@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:location/location.dart' as device_location;
 import 'package:video_player/video_player.dart';
@@ -542,18 +543,19 @@ class _SellPageState extends State<SellPage> {
             ),
           ),
           const SizedBox(height: 12),
-          Center(
-            child: TextButton(
-              onPressed: _showBrokerSignIn,
-              child: Text(
-                'Already a broker? Sign in',
-                style: TextStyle(
-                  color: context.appGoldDeep,
-                  fontWeight: FontWeight.w600,
+          if (signedIn)
+            Center(
+              child: TextButton(
+                onPressed: _showBrokerSignIn,
+                child: Text(
+                  'Already a broker? Sign in',
+                  style: TextStyle(
+                    color: context.appGoldDeep,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -2026,11 +2028,9 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     _lat = _toDouble(property['lat'] ?? property['latitude']) ?? 0;
     _lng = _toDouble(property['lng'] ?? property['longitude']) ?? 0;
     _isAvailable = property['isAvailable'] != false;
-    _getCurrentCoordinates();
   }
 
   Future<void> _getCurrentCoordinates() async {
-    if (_lat != 0 && _lng != 0) return;
     try {
       final service = device_location.Location();
       var permission = await service.hasPermission();
@@ -2038,16 +2038,50 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
         permission = await service.requestPermission();
       }
       if (permission != device_location.PermissionStatus.granted) {
+        if (!mounted) return;
+        setState(() => _error = 'Location permission denied. You can still pick a spot on the map.');
         return;
       }
       final position = await service.getLocation();
-      if (position.latitude == null || position.longitude == null) return;
+      if (position.latitude == null || position.longitude == null) {
+        if (!mounted) return;
+        setState(() => _error = 'Could not read your location. Try picking a spot on the map.');
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _lat = position.latitude!;
         _lng = position.longitude!;
+        _error = null;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Could not read your location. Try picking a spot on the map.');
+    }
+  }
+
+  Future<void> _pickOnMap() async {
+    final picked = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) => MapPickerPage(
+          initialLat: _lat,
+          initialLng: _lng,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _lat = picked.latitude;
+      _lng = picked.longitude;
+      _error = null;
+    });
+  }
+
+  void _clearMapLocation() {
+    setState(() {
+      _lat = 0;
+      _lng = 0;
+    });
   }
 
   double? _toDouble(dynamic value) {
@@ -2928,50 +2962,107 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
 
   Widget _locationCard() {
     final hasCoords = _lat != 0 && _lng != 0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.appPaper,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: hasCoords ? context.appSage.withValues(alpha: 0.4) : context.appLine),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            height: 38,
-            width: 38,
-            decoration: BoxDecoration(
-              color: context.appChampagne,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              hasCoords ? Icons.gps_fixed : Icons.gps_not_fixed,
-              size: 19,
-              color: hasCoords ? context.appSage : context.appGoldDeep,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hasCoords ? 'GPS location captured' : 'GPS location optional',
-                  style: _labelStyle,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                height: 38,
+                width: 38,
+                decoration: BoxDecoration(
+                  color: hasCoords ? context.appSageSoft : context.appChampagne,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  hasCoords
-                      ? '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}'
-                      : 'Add GPS to help buyers find the exact spot.',
-                  style: _helperStyle,
+                child: Icon(
+                  hasCoords ? Icons.place : Icons.map_outlined,
+                  size: 19,
+                  color: hasCoords ? context.appSage : context.appGoldDeep,
                 ),
-              ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasCoords ? 'Pin dropped on the map' : 'Pin on map (optional)',
+                      style: _labelStyle,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      hasCoords
+                          ? '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}'
+                          : 'Add a GPS pin so buyers can find the exact spot. You can skip this.',
+                      style: _helperStyle,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _locationButton(
+                  icon: Icons.my_location_outlined,
+                  label: 'Use my location',
+                  onTap: _getCurrentCoordinates,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _locationButton(
+                  icon: Icons.map_outlined,
+                  label: 'Pick on map',
+                  onTap: _pickOnMap,
+                  filled: true,
+                ),
+              ),
+            ],
+          ),
+          if (hasCoords) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _clearMapLocation,
+                style: TextButton.styleFrom(foregroundColor: Colors.red.shade500),
+                icon: const Icon(Icons.close, size: 16),
+                label: const Text('Remove pin', style: TextStyle(fontSize: 12)),
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Refresh coordinates',
-            onPressed: _getCurrentCoordinates,
-            icon: Icon(Icons.my_location, color: context.appGoldDeep),
-          ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _locationButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool filled = false,
+  }) {
+    return FilledButton.icon(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: filled ? context.appNight : context.appChampagne,
+        foregroundColor: filled ? Colors.white : context.appGoldDeep,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: Icon(icon, size: 17),
+      label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }
 
@@ -3977,6 +4068,202 @@ class _PropertyEditorPageState extends State<PropertyEditorPage> {
     _measurementCtrl.dispose();
     _areaSqmCtrl.dispose();
     super.dispose();
+  }
+}
+
+class MapPickerPage extends StatefulWidget {
+  const MapPickerPage({super.key, required this.initialLat, required this.initialLng});
+
+  final double initialLat;
+  final double initialLng;
+
+  @override
+  State<MapPickerPage> createState() => _MapPickerPageState();
+}
+
+class _MapPickerPageState extends State<MapPickerPage> {
+  static const LatLng _defaultCenter = LatLng(0.3476, 32.5825);
+
+  GoogleMapController? _controller;
+  late LatLng _center;
+  late double _zoom;
+
+  @override
+  void initState() {
+    super.initState();
+    final hasPin = widget.initialLat != 0 && widget.initialLng != 0;
+    _center = hasPin
+        ? LatLng(widget.initialLat, widget.initialLng)
+        : _defaultCenter;
+    _zoom = hasPin ? 16 : 12;
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  void _onCameraMove(CameraPosition position) {
+    _center = position.target;
+    setState(() {});
+  }
+
+  Future<void> _useMyLocation() async {
+    try {
+      final service = device_location.Location();
+      var permission = await service.hasPermission();
+      if (permission == device_location.PermissionStatus.denied) {
+        permission = await service.requestPermission();
+      }
+      if (permission != device_location.PermissionStatus.granted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Location permission denied.')),
+        );
+        return;
+      }
+      final position = await service.getLocation();
+      if (position.latitude == null || position.longitude == null) return;
+      final target = LatLng(position.latitude!, position.longitude!);
+      _center = target;
+      await _controller?.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: target, zoom: 16),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {});
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read your location.')),
+      );
+    }
+  }
+
+  void _confirm() => Navigator.of(context).pop(_center);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.appIvory,
+      appBar: AppBar(
+        backgroundColor: context.appIvory,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.close),
+        ),
+        title: Text(
+          'Pick location',
+          style: TextStyle(color: context.appInk, fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: GoogleMap(
+              initialCameraPosition: CameraPosition(target: _center, zoom: _zoom),
+              onMapCreated: (controller) => _controller = controller,
+              onCameraMove: _onCameraMove,
+              myLocationEnabled: false,
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
+              mapToolbarEnabled: false,
+              compassEnabled: false,
+            ),
+          ),
+          const Align(
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.location_pin,
+              size: 48,
+              color: Color(0xFF85621D),
+              shadows: [Shadow(color: Colors.white38, blurRadius: 3)],
+            ),
+          ),
+          Positioned(
+            right: 16,
+            bottom: 150,
+            child: FloatingActionButton.small(
+              heroTag: 'map_gps_fab',
+              onPressed: _useMyLocation,
+              backgroundColor: context.appPaper,
+              foregroundColor: context.appGoldDeep,
+              elevation: 2,
+              child: const Icon(Icons.my_location),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: context.appPaper,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 18,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.touch_app_outlined, size: 16, color: context.appMuted),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Drag the map to move the pin',
+                          style: TextStyle(fontSize: 13, color: context.appMuted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${_center.latitude.toStringAsFixed(5)}, ${_center.longitude.toStringAsFixed(5)}',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: context.appInk,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _confirm,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: context.appNight,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.check),
+                        label: const Text('Use this location'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:hive/hive.dart';
 import 'package:zcanopy/config/api_config.dart';
@@ -483,6 +484,44 @@ class GatewayApi {
       body: {'email': email.trim(), 'password': password},
       retryOnUnauthorized: false,
     );
+  }
+
+  Future<Map<String, dynamic>> loginCustomerGoogle({
+    required String googleId,
+    String? email,
+    String? firstName,
+    String? lastName,
+  }) async {
+    final uri = Endpoints.uri(Endpoints.customerLoginGoogle);
+    final body = {
+      'googleId': googleId,
+      if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+      if (firstName != null && firstName.trim().isNotEmpty)
+        'firstName': firstName.trim(),
+      if (lastName != null && lastName.trim().isNotEmpty)
+        'lastName': lastName.trim(),
+    };
+    if (kDebugMode) {
+      debugPrint('[GoogleAuth] HTTP -> POST $uri');
+      debugPrint('[GoogleAuth] HTTP -> body: $body');
+    }
+    try {
+      final data = await _send(
+        'POST',
+        uri,
+        body: body,
+        retryOnUnauthorized: false,
+      );
+      if (kDebugMode) {
+        debugPrint('[GoogleAuth] HTTP <- 200 OK, keys: ${data.keys.toList()}');
+      }
+      return data;
+    } on ApiException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[GoogleAuth] HTTP <- FAILED status=${e.statusCode}: ${e.message}');
+      }
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> registerCustomer({

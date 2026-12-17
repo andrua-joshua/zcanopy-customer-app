@@ -2,8 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
+import 'package:zcanopy/config/api_config.dart';
 import 'package:zcanopy/services/broker_session.dart';
+import 'package:zcanopy/services/endpoints.dart';
 import 'package:zcanopy/services/gateway_api.dart';
+import 'package:zcanopy/services/google_auth_service.dart';
 import 'package:zcanopy/services/push_service.dart';
 
 class AuthService extends ChangeNotifier {
@@ -57,6 +60,91 @@ class AuthService extends ChangeNotifier {
       throw ApiException(401, _message(data, 'Unable to sign in'));
     }
     await _applySession(data, data['customer']);
+    await _store.put('loginType', 'email');
+    return data;
+  }
+
+  /// Signs in (or auto-registers) via Google using the backend's
+  /// `POST /web/customer/login/google` contract: `{ googleId, email, firstName,
+  /// lastName }` → `{ success, customer, session: { sessionToken } }`. The
+  /// backend marks Google accounts as verified, so no OTP step is needed.
+  /// Throws [GoogleAuthCanceledException] when the user backs out of the picker.
+  Future<Map<String, dynamic>> signInWithGoogle() async {
+    if (kDebugMode) {
+      debugPrint('[GoogleAuth] === signInWithGoogle() started ===');
+    }
+    final GoogleAccount account;
+    try {
+      account = await GoogleAuthService.instance.signIn();
+      if (kDebugMode) {
+        debugPrint(
+          '[GoogleAuth] Google sign-in OK -> googleId=${account.id}, '
+          'email=${account.email}',
+        );
+      }
+    } on GoogleAuthCanceledException {
+      if (kDebugMode) debugPrint('[GoogleAuth] aborted: user canceled picker');
+      rethrow;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[GoogleAuth] aborted: Google sign-in failed: $e');
+      rethrow;
+    }
+
+    if (kDebugMode) {
+      debugPrint(
+        '[GoogleAuth] -> POST ${ApiConfig.baseUrl}${Endpoints.customerLoginGoogle} '
+        'body={googleId: ${account.id}, email: ${account.email}, '
+        'firstName: ${account.firstName}, lastName: ${account.lastName}}',
+      );
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = await _api.loginCustomerGoogle(
+        googleId: account.id,
+        email: account.email,
+        firstName: account.firstName,
+        lastName: account.lastName,
+      );
+    } on ApiException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          '[GoogleAuth] <- server REJECTED: status=${e.statusCode} message=${e.message}',
+        );
+      }
+      rethrow;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[GoogleAuth] <- server call failed: $e');
+      rethrow;
+    }
+
+    if (kDebugMode) {
+      debugPrint('[GoogleAuth] <- server responded: success=${data['success']}');
+    }
+    if (data['success'] != true) {
+      if (kDebugMode) {
+        debugPrint('[GoogleAuth] aborted: ${_message(data, 'Google sign in failed')}');
+      }
+      throw ApiException(401, _message(data, 'Google sign in failed'));
+    }
+
+    await _applySession(data, data['customer']);
+    if (kDebugMode) {
+      final session = data['session'];
+      final token = session is Map ? session['sessionToken']?.toString() : null;
+      debugPrint(
+        '[GoogleAuth] session applied: customerId=${(data['customer'] as Map?)?['id']}, '
+        'sessionToken=${token == null ? '<none>' : '${token.length > 16 ? token.substring(0, 16) : token}... (${token.length} chars)'}',
+      );
+    }
+    if (account.email.trim().isNotEmpty) {
+      await _store.put('customerEmail', account.email.trim());
+      await _store.put('email', account.email.trim());
+    }
+    await _store.put('loginType', 'google');
+    if (kDebugMode) {
+      debugPrint('[GoogleAuth] === signInWithGoogle() SUCCESS ===');
+    }
+    notifyListeners();
     return data;
   }
 
@@ -93,6 +181,7 @@ class AuthService extends ChangeNotifier {
       await _store.put('customerEmail', email.trim());
       await _store.put('email', email.trim());
     }
+    await _store.put('loginType', 'email');
     await refreshProfile();
     return data;
   }
@@ -187,6 +276,9 @@ class AuthService extends ChangeNotifier {
         await PushService.instance.unregister();
       } catch (_) {}
     }
+    try {
+      await GoogleAuthService.instance.signOut();
+    } catch (_) {}
     await _store.delete('isCustomerLoggedIn');
     await _store.delete('customerId');
     await _store.delete('customerEmail');
@@ -255,7 +347,6 @@ class AuthService extends ChangeNotifier {
     }
     final name = '$first $last'.trim();
     if (name.isNotEmpty) await _store.put('username', name);
-    await _store.put('loginType', 'email');
     if (id.isNotEmpty) {
       try {
         await _api.linkCurrentDeviceToAccount(customerId: id);

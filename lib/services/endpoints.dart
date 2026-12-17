@@ -5,6 +5,7 @@ class Endpoints {
 
   static const String customerSession = '/customer/session';
   static const String customerLogin = '/web/customer/login';
+  static const String customerLoginGoogle = '/web/customer/login/google';
   static const String customerRegister = '/web/customer/register';
   static const String customerConfirmOtp = '/web/customer/confirm-otp';
   static const String customerProfile = '/web/customer/profile';
