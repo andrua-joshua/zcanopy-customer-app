@@ -1,6 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:zcanopy/pages/email_otp.dart';
 import 'package:zcanopy/pages/forgot_password.dart';
+import 'package:zcanopy/pages/terms.dart';
 import 'package:zcanopy/services/auth_service.dart';
 import 'package:zcanopy/services/gateway_api.dart';
 import 'package:zcanopy/services/google_auth_service.dart';
@@ -30,6 +32,8 @@ class _LoginPageState extends State<LoginPage> {
   bool _googleWorking = false;
   bool _obscure = true;
 
+  final TapGestureRecognizer _termsTap = TapGestureRecognizer();
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +48,7 @@ class _LoginPageState extends State<LoginPage> {
     _phoneCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
+    _termsTap.dispose();
     super.dispose();
   }
 
@@ -463,8 +468,33 @@ class _LoginPageState extends State<LoginPage> {
                           if (_signUp)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                'By continuing you agree to our Terms and Privacy Policy.',
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(
+                                      text: 'By continuing you agree to our ',
+                                    ),
+                                    TextSpan(
+                                      text: 'Terms',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                        color: palette.muted,
+                                      ),
+                                      recognizer: _termsTap
+                                        ..onTap = () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                const TermsOfServicePage(),
+                                          ),
+                                        ),
+                                    ),
+                                    const TextSpan(
+                                      text: ' and Privacy Policy.',
+                                    ),
+                                  ],
+                                ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 12,
